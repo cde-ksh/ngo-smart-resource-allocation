@@ -1,8 +1,13 @@
 from fastapi import APIRouter, HTTPException, status, Response, Depends
-from sqlalchemy.orm import Session 
+from sqlalchemy.orm import Session
+from app.models.field_reports import FieldReports
+from app.models.ngos import NGOs
 from app.models.requests import Requests
+from app.models.volunteers import Volunteers
 from app.schemas.requests import RequestCreate, RequestUpdate
-from app.database import get_db 
+from app.database import get_db
+from app.services.fulfillment import mark_fulfilled
+from app.utils.geocode import get_coordinates
 
 
 router = APIRouter(
@@ -10,10 +15,28 @@ router = APIRouter(
     tags=["Requests"]
 )
 
+
 # creating requests
-@router.post("/")
+@router.post("/", status_code=status.HTTP_201_CREATED)
 def create_requests(request: RequestCreate, db: Session = Depends(get_db)):
-    new_request = Requests(**request.model_dump())
+    data = request.model_dump()
+
+    if data.get("ngo_id") is not None:
+        ngo = db.query(NGOs).filter(NGOs.id == data["ngo_id"]).first()
+        if not ngo:
+            raise HTTPException(status_code=404, detail="NGO not found")
+
+    if (data.get("latitude") is None or data.get("longitude") is None) and (
+        data.get("district") or data.get("state")
+    ):
+        full_address = f"{data.get('district') or ''}, {data.get('state') or ''}, India"
+        lat, lon = get_coordinates(full_address)
+        if data.get("latitude") is None:
+            data["latitude"] = lat
+        if data.get("longitude") is None:
+            data["longitude"] = lon
+
+    new_request = Requests(**data)
 
     db.add(new_request)
     db.commit()
@@ -23,35 +46,62 @@ def create_requests(request: RequestCreate, db: Session = Depends(get_db)):
 
 
 # get all requests
-@router.get('/')
+@router.get("/")
 def get_requests(db: Session = Depends(get_db)):
     requests = db.query(Requests).all()
     return requests
 
 
+# search requests (placed before /{id} so it is never shadowed)
+@router.get("/search/")
+def search_requests(
+    q: str = "",
+    db: Session = Depends(get_db)
+):
+    results = db.query(Requests).filter(
+        Requests.title.ilike(f"%{q}%")
+    ).all()
+
+    return results
+
+
 # get requests by id
-@router.get('/{id}')
+@router.get("/{id}")
 def get_request(id: int, db: Session = Depends(get_db)):
     request = db.query(Requests).filter(Requests.id == id).first()
     if not request:
         raise HTTPException(
-            status_code = status.HTTP_404_NOT_FOUND,
-            detail = f"The request with id {id} is not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"The request with id {id} is not found"
         )
     return request
 
 
-@router.delete('/{id}')
+@router.delete("/{id}")
 def delete_request(id: int, db: Session = Depends(get_db)):
-    request = db.query(Requests).filter(Requests.id == id)    #  ----> query
-    if request.first() == None:
-        raise HTTPException (
-            status_code = status.HTTP_404_NOT_FOUND,
-            detail = f"request with id {id} is not found"
+    request = db.query(Requests).filter(Requests.id == id).first()
+    if not request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"request with id {id} is not found"
         )
-    request.delete(synchronize_session=False)
+
+    # Unlink field reports and release assigned volunteers before deleting
+    db.query(FieldReports).filter(FieldReports.request_id == id).update(
+        {FieldReports.request_id: None}, synchronize_session=False
+    )
+    assigned_volunteers = db.query(Volunteers).filter(
+        Volunteers.assigned_request_id == id
+    ).all()
+    for volunteer in assigned_volunteers:
+        volunteer.assigned_request_id = None
+        if (volunteer.active_tasks or 0) > 0:
+            volunteer.active_tasks = volunteer.active_tasks - 1
+        volunteer.availability = True
+
+    db.delete(request)
     db.commit()
-    return Response(status_code = status.HTTP_204_NO_CONTENT)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # update requests
@@ -71,23 +121,37 @@ def update_request(id: int, updated_request: RequestUpdate, db: Session = Depend
         exclude_unset=True
     )
 
+    if update_data.get("ngo_id") is not None:
+        ngo = db.query(NGOs).filter(NGOs.id == update_data["ngo_id"]).first()
+        if not ngo:
+            raise HTTPException(status_code=404, detail="NGO not found")
+
+    should_fulfill = (
+        (update_data.get("status") == "completed" or update_data.get("is_fulfilled") is True)
+        and not request.is_fulfilled
+        and request.status != "completed"
+    )
+
+    if (
+        any(field in update_data for field in ["district", "state"])
+        and "latitude" not in update_data
+        and "longitude" not in update_data
+    ):
+        district = update_data.get("district", request.district) or ""
+        state = update_data.get("state", request.state) or ""
+        if district or state:
+            lat, lon = get_coordinates(f"{district}, {state}, India")
+            update_data["latitude"] = lat
+            update_data["longitude"] = lon
+
     for key, value in update_data.items():
+        if should_fulfill and key in ("status", "is_fulfilled"):
+            continue
         setattr(request, key, value)
 
     db.commit()
+    if should_fulfill:
+        mark_fulfilled(db, id)
     db.refresh(request)
 
     return request
-
-
-
-@router.get("/search/")
-def search_requests(
-    q: str,
-    db: Session = Depends(get_db)
-):
-    results = db.query(Requests).filter(
-        Requests.title.ilike(f"%{q}%")
-    ).all()
-
-    return results

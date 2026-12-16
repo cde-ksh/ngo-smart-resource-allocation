@@ -1,0 +1,79 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session, joinedload
+
+from app.database import get_db
+from app.models.field_reports import FieldReports
+from app.models.requests import Requests
+from app.models.volunteers import Volunteers
+from app.schemas.field_reports import FieldReportCreate
+from app.services.fulfillment import mark_fulfilled
+
+router = APIRouter(
+    prefix="/field-reports",
+    tags=["Field Reports"],
+)
+
+
+@router.post("/", status_code=status.HTTP_201_CREATED)
+def create_field_report(payload: FieldReportCreate, db: Session = Depends(get_db)):
+    req = None
+    if payload.request_id is not None:
+        req = db.query(Requests).filter(Requests.id == payload.request_id).first()
+        if not req:
+            raise HTTPException(status_code=404, detail="Request not found")
+
+    if payload.volunteer_id is not None:
+        vol = db.query(Volunteers).filter(Volunteers.id == payload.volunteer_id).first()
+        if not vol:
+            raise HTTPException(status_code=404, detail="Volunteer not found")
+
+    report = FieldReports(
+        request_id=payload.request_id,
+        volunteer_id=payload.volunteer_id,
+        beneficiaries_helped=payload.beneficiaries_helped,
+        notes=payload.notes,
+        proof_verified=payload.proof_verified,
+        proof_label=payload.proof_label,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+
+    fulfillment_result = None
+    if payload.mark_completed and req is not None:
+        if not req.is_fulfilled and req.status != "cancelled":
+            fulfillment_result = mark_fulfilled(db, req.id)
+
+    return {
+        "status": "success",
+        "data": report,
+        "fulfillment": fulfillment_result,
+    }
+
+
+@router.get("/")
+def list_field_reports(db: Session = Depends(get_db)):
+    reports = (
+        db.query(FieldReports)
+        .options(joinedload(FieldReports.request))
+        .order_by(FieldReports.submitted_at.desc(), FieldReports.id.desc())
+        .all()
+    )
+    results = []
+    for report in reports:
+        results.append({
+            "id": report.id,
+            "request_id": report.request_id,
+            "request_title": report.request.title if report.request else None,
+            "volunteer_id": report.volunteer_id,
+            "beneficiaries_helped": report.beneficiaries_helped,
+            "notes": report.notes,
+            "proof_verified": report.proof_verified,
+            "proof_label": report.proof_label,
+            "latitude": report.latitude,
+            "longitude": report.longitude,
+            "submitted_at": report.submitted_at,
+        })
+    return results

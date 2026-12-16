@@ -2,6 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
+from app.services.seed import seed_database_if_empty
+
+# Ensure all models are imported before creating tables
+from app.models import volunteers as volunteers_model  # noqa: F401
+from app.models import requests as requests_model  # noqa: F401
+from app.models import ngos as ngos_model  # noqa: F401
+from app.models import field_reports as field_reports_model  # noqa: F401
 
 from app.routes import (
     volunteers,
@@ -10,6 +17,8 @@ from app.routes import (
     matching,
     assignment,
     fulfillment,
+    ngos,
+    field_reports,
 )
 
 # =====================================
@@ -17,6 +26,7 @@ from app.routes import (
 # =====================================
 
 Base.metadata.create_all(bind=engine)
+seed_database_if_empty()
 
 # =====================================
 # FASTAPI APP
@@ -49,6 +59,11 @@ def root():
         "message": "NGO Smart Resource Allocation API is running"
     }
 
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 # =====================================
 # ROUTES
 # =====================================
@@ -59,3 +74,5 @@ app.include_router(allocation.router)
 app.include_router(matching.router)
 app.include_router(assignment.router)
 app.include_router(fulfillment.router)
+app.include_router(ngos.router)
+app.include_router(field_reports.router)

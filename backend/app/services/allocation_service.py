@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 from math import radians, sin, cos, sqrt, atan2
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.volunteers import Volunteers
@@ -63,6 +65,33 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 # HELPER: VOLUNTEER SCORE
 # =====================================
 
+def parse_skills(raw_skills: str | None) -> list[str]:
+    return [
+        skill.strip().lower()
+        for skill in (raw_skills or "").split(",")
+        if skill.strip()
+    ]
+
+
+def count_matched_skills(req_skills: list[str], volunteer_skills: list[str]) -> int:
+    return sum(
+        1
+        for rs in req_skills
+        if any(rs in vs or vs in rs for vs in volunteer_skills)
+    )
+
+
+def apply_volunteer_assignment(volunteer: Volunteers, request: Requests) -> None:
+    volunteer.active_tasks = (getattr(volunteer, "active_tasks", 0) or 0) + 1
+    if volunteer.active_tasks >= MAX_TASKS:
+        volunteer.availability = False
+    volunteer.assigned_request_id = request.id
+    request.is_fulfilled = False
+    request.status = "assigned"
+    if request.assigned_at is None:
+        request.assigned_at = datetime.now(timezone.utc)
+
+
 def calculate_volunteer_score(
     volunteer,
     request,
@@ -70,21 +99,13 @@ def calculate_volunteer_score(
 ):
     score = 0
 
-    volunteer_skills = [
-        skill.strip().lower()
-        for skill in (volunteer.skills or "").split(",")
-    ]
+    volunteer_skills = parse_skills(volunteer.skills)
 
     # ---------------------------------
     # SKILL MATCHING
     # ---------------------------------
 
-    matched_skills = sum(
-        1
-        for rs in req_skills
-        for vs in volunteer_skills
-        if rs in vs or vs in rs
-    )
+    matched_skills = count_matched_skills(req_skills, volunteer_skills)
 
     if matched_skills == 0:
         return None
@@ -206,16 +227,17 @@ def allocate_volunteers_to_request(
     if not request:
         return None
 
+    if request.status in ("completed", "cancelled"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot allocate to a {request.status} request"
+        )
+
     required = (
         request.volunteers_required or 1
     )
 
-    req_skills = [
-        skill.strip().lower()
-        for skill in (
-            request.required_skills or ""
-        ).split(",")
-    ]
+    req_skills = parse_skills(request.required_skills)
 
     # ---------------------------------
     # FETCH AVAILABLE VOLUNTEERS
@@ -224,15 +246,17 @@ def allocate_volunteers_to_request(
     available_volunteers = (
         db.query(Volunteers)
         .filter(
-            Volunteers.availability == True
+            Volunteers.availability == True,
+            Volunteers.assigned_request_id == None,
         )
         .all()
     )
 
     scored_volunteers = []
+    fallback_volunteers = []
 
     # ---------------------------------
-    # PRIMARY SCORING
+    # SINGLE-PASS SCORING
     # ---------------------------------
 
     for volunteer in available_volunteers:
@@ -241,7 +265,7 @@ def allocate_volunteers_to_request(
             volunteer,
             "active_tasks",
             0
-        )
+        ) or 0
 
         # skip overloaded volunteers
         if active_tasks >= MAX_TASKS:
@@ -264,8 +288,15 @@ def allocate_volunteers_to_request(
             rainfall,
         ) = result
 
-        # strict distance filtering
+        # collect out-of-range candidates in case no nearby volunteers qualify
         if distance > MAX_DISTANCE:
+            fallback_volunteers.append({
+                "volunteer": volunteer,
+                "score": round(score, 2),
+                "distance": round(distance, 2),
+                "matched_skills": matched_skills,
+                "reason": "fallback allocation",
+            })
             continue
 
         # ---------------------------------
@@ -313,41 +344,7 @@ def allocate_volunteers_to_request(
     # ---------------------------------
 
     if not scored_volunteers:
-        for volunteer in available_volunteers:
-
-            active_tasks = getattr(
-                volunteer,
-                "active_tasks",
-                0
-            )
-
-            if active_tasks >= MAX_TASKS:
-                continue
-
-            result = calculate_volunteer_score(
-                volunteer,
-                request,
-                req_skills
-            )
-
-            if result is None:
-                continue
-
-            (
-                score,
-                distance,
-                matched_skills,
-                _,
-                _,
-            ) = result
-
-            scored_volunteers.append({
-                "volunteer": volunteer,
-                "score": round(score, 2),
-                "distance": round(distance, 2),
-                "matched_skills": matched_skills,
-                "reason": "fallback allocation",
-            })
+        scored_volunteers = fallback_volunteers
 
     # ---------------------------------
     # SORT + SELECT TOP VOLUNTEERS
@@ -376,30 +373,8 @@ def allocate_volunteers_to_request(
             if not volunteer.availability:
                 continue
 
-            volunteer.active_tasks = getattr(
-                volunteer,
-                "active_tasks",
-                0
-            ) + 1
-
-            # if max tasks reached
-            if volunteer.active_tasks >= MAX_TASKS:
-                volunteer.availability = False
-
-            volunteer.assigned_request_id = request.id
-
+            apply_volunteer_assignment(volunteer, request)
             allocated.append(item)
-
-        # ---------------------------------
-        # REQUEST STATUS LOGIC
-        # ---------------------------------
-
-        if len(allocated) >= required:
-            request.is_fulfilled = True
-            request.status = "completed"
-        else:
-            request.is_fulfilled = False
-            request.status = "assigned"
 
         db.commit()
 

@@ -1,7 +1,12 @@
 import { useState } from "react";
-import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { createVolunteer, setStoredVolunteer } from "../api/api";
 
 export default function VolunteerForm() {
+  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
@@ -12,7 +17,7 @@ export default function VolunteerForm() {
     availability: true,
     state: "",
     district: "",
-    transport: ""
+    transport: "bike",
   });
 
   const handleChange = (e) => {
@@ -20,55 +25,153 @@ export default function VolunteerForm() {
 
     setFormData({
       ...formData,
-      [name]: type === "checkbox" ? checked : value
+      [name]: type === "checkbox" ? checked : value,
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setSubmitting(true);
 
     try {
-      const res = await axios.post(
-        "http://127.0.0.1:8000/volunteers/",
-        formData
-      );
-
-      alert("Volunteer Registered");
-      console.log(res.data);
-
-    } catch (error) {
-      console.error(error);
-      alert("Submission failed");
+      const res = await createVolunteer(formData);
+      if (res?.data) {
+        setStoredVolunteer(res.data);
+      }
+      navigate("/volunteer-dashboard");
+    } catch (err) {
+      setError(err.message || "Submission failed");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div style={{ padding: "20px" }}>
-      <h2>Volunteer Registration</h2>
+    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] flex items-center justify-center p-6">
+      <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#DCD8D0] rounded-3xl p-8 shadow-sm">
+        <button
+          onClick={() => navigate(-1)}
+          className="text-[#5C6360] hover:text-[#1C1F1E] mb-6 flex items-center text-sm font-medium"
+        >
+          <ArrowLeft size={16} className="mr-2" />
+          Back
+        </button>
 
-      <form onSubmit={handleSubmit}>
-        <input name="name" placeholder="Name" onChange={handleChange} required />
-        <input name="phone" placeholder="Phone" onChange={handleChange} />
-        <input name="email" placeholder="Email" onChange={handleChange} />
-        <input name="address" placeholder="Address" onChange={handleChange} />
-        <input name="skills" placeholder="Skills" onChange={handleChange} />
-        <input name="role" placeholder="Role" onChange={handleChange} />
-        <input name="state" placeholder="State" onChange={handleChange} />
-        <input name="district" placeholder="District" onChange={handleChange} />
-        <input name="transport" placeholder="Transport" onChange={handleChange} />
+        <h2 className="text-3xl font-bold mb-2 text-[#1C1F1E]">Volunteer Registration</h2>
+        <p className="text-[#5C6360] text-sm mb-6">
+          Join the field response network to receive mission allocations.
+        </p>
 
-        <label>
-          Available:
+        {error && (
+          <div className="mb-4 rounded-xl border border-[#D96B43]/40 bg-[#D96B43]/10 px-4 py-3 text-xs text-[#D96B43] font-medium">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              name="name"
+              placeholder="Full Name *"
+              value={formData.name}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+              required
+            />
+            <input
+              name="phone"
+              placeholder="Phone Number *"
+              value={formData.phone}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+              required
+            />
+          </div>
+
           <input
-            type="checkbox"
-            name="availability"
-            checked={formData.availability}
+            type="email"
+            name="email"
+            placeholder="Email Address"
+            value={formData.email}
             onChange={handleChange}
+            className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
           />
-        </label>
 
-        <button type="submit">Register</button>
-      </form>
+          <input
+            name="skills"
+            placeholder="Skills * (e.g. medical, first aid, logistics)"
+            value={formData.skills}
+            onChange={handleChange}
+            className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            required
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              name="role"
+              placeholder="Role (e.g. Medic, Driver)"
+              value={formData.role}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            />
+            <select
+              name="transport"
+              value={formData.transport}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            >
+              <option value="bike">Bike</option>
+              <option value="car">Car</option>
+              <option value="van">Van / Truck</option>
+              <option value="none">Public / Foot</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              name="district"
+              placeholder="District (e.g. Delhi)"
+              value={formData.district}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            />
+            <input
+              name="state"
+              placeholder="State (e.g. Delhi)"
+              value={formData.state}
+              onChange={handleChange}
+              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            />
+          </div>
+
+          <input
+            name="address"
+            placeholder="Street Address"
+            value={formData.address}
+            onChange={handleChange}
+            className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+          />
+
+          <label className="flex items-center gap-2 text-sm text-[#5C6360] pt-1">
+            <input
+              type="checkbox"
+              name="availability"
+              checked={formData.availability}
+              onChange={handleChange}
+            />
+            Currently available for immediate dispatch
+          </label>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full bg-[#1B4332] hover:bg-[#122E22] disabled:opacity-50 text-white py-3 rounded-xl font-semibold transition"
+          >
+            {submitting ? "Registering..." : "Register Volunteer"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

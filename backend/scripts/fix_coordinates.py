@@ -29,7 +29,7 @@ for v in volunteers:
 
         print(f"Trying: {full_address} → {lat}, {lon}")
 
-        if lat is None:
+        if lat is None and state:
             # fallback to state-only lookup
             full_address = f"{state}, India"
             lat, lon = get_coordinates(full_address)

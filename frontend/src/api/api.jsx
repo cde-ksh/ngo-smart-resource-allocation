@@ -1,4 +1,75 @@
-const BASE_URL = "http://127.0.0.1:8000";
+const BASE_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const parseErrorDetail = async (res, fallbackMessage) => {
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === "string") {
+      return body.detail;
+    }
+    if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+      return body.detail[0].msg;
+    }
+    if (typeof body?.message === "string") {
+      return body.message;
+    }
+  } catch {
+    // ignore JSON parse failure
+  }
+  return fallbackMessage;
+};
+
+const requestJson = async (path, options = {}, fallbackError = "Request failed") => {
+  const res = await fetch(`${BASE_URL}${path}`, options);
+  if (!res.ok) {
+    const detail = await parseErrorDetail(res, fallbackError);
+    throw new Error(detail);
+  }
+  if (res.status === 204) {
+    return null;
+  }
+  return res.json();
+};
+
+/*
+====================================
+SESSION STORAGE HELPERS
+====================================
+*/
+
+export const getStoredNgo = () => {
+  try {
+    const raw = localStorage.getItem("impactsync_ngo");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setStoredNgo = (ngo) => {
+  if (ngo) {
+    localStorage.setItem("impactsync_ngo", JSON.stringify(ngo));
+  } else {
+    localStorage.removeItem("impactsync_ngo");
+  }
+};
+
+export const getStoredVolunteer = () => {
+  try {
+    const raw = localStorage.getItem("impactsync_volunteer");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setStoredVolunteer = (volunteer) => {
+  if (volunteer) {
+    localStorage.setItem("impactsync_volunteer", JSON.stringify(volunteer));
+  } else {
+    localStorage.removeItem("impactsync_volunteer");
+  }
+};
 
 /*
 ====================================
@@ -6,31 +77,44 @@ REQUEST APIs
 ====================================
 */
 
-export const getRequests = async () => {
-  const res = await fetch(`${BASE_URL}/requests/`);
+export const getRequests = async () =>
+  requestJson("/requests/", {}, "Failed to fetch requests");
 
-  if (!res.ok) {
-    throw new Error("Failed to fetch requests");
-  }
+export const searchRequests = async (query) =>
+  requestJson(
+    `/requests/search/?q=${encodeURIComponent(query)}`,
+    {},
+    "Failed to search requests"
+  );
 
-  return res.json();
-};
-
-export const createRequest = async (data) => {
-  const res = await fetch(`${BASE_URL}/requests/`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
+export const createRequest = async (data) =>
+  requestJson(
+    "/requests/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
     },
-    body: JSON.stringify(data),
-  });
+    "Failed to create request"
+  );
 
-  if (!res.ok) {
-    throw new Error("Failed to create request");
-  }
+export const updateRequest = async (id, data) =>
+  requestJson(
+    `/requests/${id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to update request"
+  );
 
-  return res.json();
-};
+export const deleteRequest = async (id) =>
+  requestJson(
+    `/requests/${id}`,
+    { method: "DELETE" },
+    "Failed to delete request"
+  );
 
 /*
 ====================================
@@ -38,57 +122,129 @@ VOLUNTEER APIs
 ====================================
 */
 
-export const getVolunteers = async () => {
-  const res = await fetch(`${BASE_URL}/volunteers/`);
+export const getVolunteers = async () =>
+  requestJson("/volunteers/", {}, "Failed to fetch volunteers");
 
-  if (!res.ok) {
-    throw new Error("Failed to fetch volunteers");
-  }
+export const getVolunteerById = async (id) =>
+  requestJson(`/volunteers/${id}`, {}, "Failed to fetch volunteer profile");
 
-  return res.json();
-};
+export const createVolunteer = async (data) =>
+  requestJson(
+    "/volunteers/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to register volunteer"
+  );
+
+export const updateVolunteer = async (id, data) =>
+  requestJson(
+    `/volunteers/${id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to update volunteer profile"
+  );
+
+export const loginVolunteer = async (payload) =>
+  requestJson(
+    "/volunteers/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "Volunteer login failed"
+  );
 
 /*
 ====================================
-SMART ALLOCATION API
+SMART ALLOCATION / MATCH / ASSIGN
 ====================================
 */
 
-export const allocateRequest = async (requestId) => {
-  const res = await fetch(
-    `${BASE_URL}/allocation/${requestId}`,
-    {
-      method: "POST",
-    }
+export const allocateRequest = async (requestId) =>
+  requestJson(
+    `/allocation/${requestId}`,
+    { method: "POST" },
+    "Smart allocation failed"
   );
 
-  if (!res.ok) {
-    throw new Error("Smart allocation failed");
-  }
+export const matchVolunteers = async (requestId) =>
+  requestJson(
+    `/match-volunteers/${requestId}`,
+    {},
+    "Failed to match volunteers"
+  );
 
-  return res.json();
-};
+export const assignVolunteer = async (requestId, volunteerId) =>
+  requestJson(
+    `/assign/${requestId}/${volunteerId}`,
+    { method: "POST" },
+    "Volunteer assignment failed"
+  );
+
+export const markFulfilled = async (requestId) =>
+  requestJson(
+    `/mark-fulfilled/${requestId}`,
+    { method: "POST" },
+    "Failed to mark request fulfilled"
+  );
 
 /*
 ====================================
-ASSIGNMENT API
+NGO APIs
 ====================================
 */
 
-export const assignVolunteer = async (
-  requestId,
-  volunteerId
-) => {
-  const res = await fetch(
-    `${BASE_URL}/assign/${requestId}/${volunteerId}`,
+export const registerNgo = async (payload) =>
+  requestJson(
+    "/ngos/register",
     {
       method: "POST",
-    }
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "NGO registration failed"
   );
 
-  if (!res.ok) {
-    throw new Error("Volunteer assignment failed");
-  }
+export const loginNgo = async (payload) =>
+  requestJson(
+    "/ngos/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "NGO login failed"
+  );
 
-  return res.json();
-};
+export const getNgos = async () =>
+  requestJson("/ngos/", {}, "Failed to fetch NGOs");
+
+export const getNgoById = async (id) =>
+  requestJson(`/ngos/${id}`, {}, "Failed to fetch NGO profile");
+
+/*
+====================================
+FIELD REPORT APIs
+====================================
+*/
+
+export const getFieldReports = async () =>
+  requestJson("/field-reports/", {}, "Failed to fetch field reports");
+
+export const createFieldReport = async (payload) =>
+  requestJson(
+    "/field-reports/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "Failed to submit field report"
+  );

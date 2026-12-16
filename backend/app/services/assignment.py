@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.models.requests import Requests
 from app.models.volunteers import Volunteers
+from app.services.allocation_service import MAX_TASKS, apply_volunteer_assignment
 
 
 def assign_volunteer(
@@ -68,12 +69,17 @@ def assign_volunteer(
             detail="Volunteer already assigned"
         )
 
+    if not volunteer.availability or (volunteer.active_tasks or 0) >= MAX_TASKS:
+        raise HTTPException(
+            status_code=400,
+            detail="Volunteer is currently unavailable"
+        )
+
     # =====================================
     # ASSIGN VOLUNTEER
     # =====================================
 
-    volunteer.assigned_request_id = request.id
-    request.status = "assigned"
+    apply_volunteer_assignment(volunteer, request)
 
     db.commit()
     db.refresh(request)

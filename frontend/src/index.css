@@ -1,15 +1,53 @@
 @import "tailwindcss";
+
+:root {
+  --bg-primary: #e4eeea;
+  --bg-secondary: #d7e6e0;
+  --surface: #ffffff;
+  --primary: #123b36;
+  --primary-hover: #0d2b27;
+  --accent: #3e8e7e;
+  --text-primary: #123b36;
+  --text-secondary: #3e615b;
+  --border: #a9cdb8;
+  --sage-soft: #e4eeea;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.font-fraunces {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+*:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.2);
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
 /* index.css */
 .custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
+  height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--bg-secondary);
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--border);
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #312e81;
+  background: var(--text-secondary);
 }

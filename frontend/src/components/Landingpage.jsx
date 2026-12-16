@@ -1,87 +1,49 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Building2, Users, ChevronRight } from 'lucide-react';
+import React from "react";
+import { motion as Motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import PublicLayout from "./PublicLayout";
 
 const LandingPage = () => {
-  const navigate = useNavigate();
-
   return (
-    <div className="min-h-screen bg-slate-950 text-white overflow-x-hidden flex flex-col lg:flex-row">
-
-      {/* LEFT SECTION */}
-      <div className="lg:w-1/2 flex flex-col justify-center px-6 md:px-12 py-16">
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
+    <PublicLayout>
+      {({ openCampaignModal }) => (
+        <section
+          id="home"
+          className="relative flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-16 text-center"
         >
-          <h1 className="text-4xl md:text-6xl font-extrabold leading-tight tracking-tighter">
-            Bridging the <br />
-            <span className="text-indigo-500">Impact Gap.</span>
-          </h1>
+          <Motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="relative z-10 max-w-3xl mx-auto space-y-7"
+          >
+            <h1 className="text-4xl sm:text-6xl font-fraunces leading-tight text-[#123B36]">
+              Bridging Help to Where It&apos;s Needed{" "}
+              <span className="text-[#800020]">Most.</span>
+            </h1>
 
-          <p className="mt-6 text-slate-400 text-lg max-w-md">
-            A data-driven ecosystem transforming scattered community needs
-            into organized social action.
-          </p>
-        </motion.div>
-      </div>
+            <p className="text-base sm:text-lg text-[#3E615B] max-w-xl mx-auto">
+              Madad connects verified NGOs, skilled volunteers, and live disaster
+              requirements into one coordinated relief network.
+            </p>
 
-      {/* RIGHT SECTION */}
-      <div className="lg:w-1/2 bg-slate-900 flex flex-col justify-center px-6 md:px-12 py-16 space-y-6">
-
-        {/* NGO CARD */}
-        <motion.div
-          onClick={() => navigate('/ngo-login')}
-          whileHover={{ scale: 1.02 }}
-          className="p-8 bg-slate-800 rounded-3xl border border-slate-700 cursor-pointer hover:border-indigo-500 transition-all group"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-5">
-              <div className="p-4 bg-indigo-500/10 rounded-2xl text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white transition-all">
-                <Building2 size={32} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold">NGO / Social Group</h3>
-                <p className="text-slate-400 text-sm">
-                  Manage needs and field reports
-                </p>
-              </div>
+            <div className="pt-2">
+              <Motion.button
+                type="button"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={openCampaignModal}
+                className="px-10 py-4 rounded-full bg-transparent hover:bg-white/15 backdrop-blur-xs border border-white/75 text-[#123B36] text-base sm:text-lg font-bold shadow-[0_14px_32px_rgba(18,59,54,0.22),inset_0_1px_1px_rgba(255,255,255,0.85)] hover:shadow-[0_18px_38px_rgba(18,59,54,0.28),inset_0_1px_1px_rgba(255,255,255,0.95)] transition inline-flex items-center gap-3 cursor-pointer"
+              >
+                <span>Join the campaign</span>
+                <ArrowRight size={20} />
+              </Motion.button>
             </div>
-
-            <ChevronRight className="text-slate-600 group-hover:text-indigo-400" />
-          </div>
-        </motion.div>
-
-        {/* VOLUNTEER CARD */}
-        <motion.div
-          onClick={() => navigate('/volunteer-login')}
-          whileHover={{ scale: 1.02 }}
-          className="p-8 bg-slate-800 rounded-3xl border border-slate-700 cursor-pointer hover:border-cyan-500 transition-all group"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-5">
-              <div className="p-4 bg-cyan-500/10 rounded-2xl text-cyan-400 group-hover:bg-cyan-500 group-hover:text-white transition-all">
-                <Users size={32} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold">Volunteer</h3>
-                <p className="text-slate-400 text-sm">
-                  Discover and apply for missions
-                </p>
-              </div>
-            </div>
-
-            <ChevronRight className="text-slate-600 group-hover:text-cyan-400" />
-          </div>
-        </motion.div>
-
-      </div>
-    </div>
+          </Motion.div>
+        </section>
+      )}
+    </PublicLayout>
   );
 };
 
 export default LandingPage;
-

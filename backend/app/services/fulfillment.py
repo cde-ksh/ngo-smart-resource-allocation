@@ -29,6 +29,12 @@ def mark_fulfilled(
     # ALREADY COMPLETED CHECK
     # =====================================
 
+    if request.status == "cancelled":
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot fulfill a cancelled request"
+        )
+
     if request.is_fulfilled:
         raise HTTPException(
             status_code=400,

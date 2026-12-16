@@ -1,17 +1,21 @@
+from app.services.allocation_service import parse_skills, count_matched_skills
+
+
 def match_volunteers(request, volunteers):
     results = []
 
-    request_skill = (request.required_skills or "").strip().lower()
+    req_skills = parse_skills(request.required_skills)
 
     for v in volunteers:
-        volunteer_skill = (v.skills or "").strip().lower()
+        vol_skills = parse_skills(v.skills)
 
         score = 0
 
-        if request_skill in volunteer_skill:
-            score += 50
+        matched_count = count_matched_skills(req_skills, vol_skills)
+        if matched_count > 0:
+            score += matched_count * 50
 
-        if v.availability:
+        if v.availability and v.assigned_request_id is None:
             score += 20
 
         if score > 0:
@@ -22,14 +26,17 @@ def match_volunteers(request, volunteers):
                     "skills": v.skills,
                     "district": v.district,
                     "state": v.state,
-                    "transport": v.transport
+                    "transport": v.transport,
+                    "availability": v.availability,
+                    "assigned_request_id": v.assigned_request_id,
                 },
-                "score": score
+                "matched_skills": matched_count,
+                "score": score,
             })
 
     results.sort(
         key=lambda x: x["score"],
-        reverse=True
+        reverse=True,
     )
 
     return results

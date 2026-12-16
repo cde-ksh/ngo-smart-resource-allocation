@@ -15,19 +15,38 @@ import VolunteerProfile from "./components/VolunteerProfile";
 import NGODashboard from "./components/NGODashboard";
 import ImpactMap from "./components/ImpactMap";
 import FieldReport from "./components/FieldReport";
+import Volunteer from "./components/Volunteer";
+import VolunteerForm from "./components/VolunteerForm";
+import {
+  AboutPage,
+  OurWorkPage,
+  NgosPage,
+  DisastersPage,
+} from "./components/PublicPages";
+import { ToastProvider } from "./components/ToastProvider";
+import { getStoredNgo, getStoredVolunteer } from "./api/api";
 
 /*
 ========================================
-TEMPORARY PRIVATE ROUTE
-(Replace later with proper JWT auth)
+SESSION ROUTE GUARD
 ========================================
 */
 
-function PrivateRoute({ children }) {
-  // Temporary fake auth check
-  const isLoggedIn = true;
+function PrivateRoute({ children, role = "any" }) {
+  const ngo = getStoredNgo();
+  const volunteer = getStoredVolunteer();
 
-  return isLoggedIn ? children : <Navigate to="/" replace />;
+  if (role === "ngo" && !ngo) {
+    return <Navigate to="/ngo-login" replace />;
+  }
+  if (role === "volunteer" && !volunteer) {
+    return <Navigate to="/volunteer-login" replace />;
+  }
+  if (role === "any" && !ngo && !volunteer) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 }
 
 /*
@@ -38,13 +57,20 @@ APP ROUTES
 
 function App() {
   return (
-    <Router>
-      <Routes>
+    <ToastProvider>
+      <Router>
+        <Routes>
         {/* LANDING PAGE */}
         <Route
           path="/"
           element={<LandingPage />}
         />
+
+        {/* PUBLIC PAGES */}
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/our-work" element={<OurWorkPage />} />
+        <Route path="/ngos" element={<NgosPage />} />
+        <Route path="/disasters" element={<DisastersPage />} />
 
         {/* NGO LOGIN */}
         <Route
@@ -56,7 +82,7 @@ function App() {
         <Route
           path="/ngo-profile/:id"
           element={
-            <PrivateRoute>
+            <PrivateRoute role="ngo">
               <NgoProfile />
             </PrivateRoute>
           }
@@ -66,7 +92,7 @@ function App() {
         <Route
           path="/ngo-dashboard"
           element={
-            <PrivateRoute>
+            <PrivateRoute role="ngo">
               <NGODashboard />
             </PrivateRoute>
           }
@@ -76,7 +102,7 @@ function App() {
         <Route
           path="/volunteer-profile/:id"
           element={
-            <PrivateRoute>
+            <PrivateRoute role="any">
               <VolunteerProfile />
             </PrivateRoute>
           }
@@ -90,11 +116,27 @@ function App() {
           }
         />
 
+        {/* VOLUNTEER REGISTRATION */}
+        <Route
+          path="/volunteer-register"
+          element={<VolunteerForm />}
+        />
+
+        {/* VOLUNTEER NETWORK */}
+        <Route
+          path="/volunteers"
+          element={
+            <PrivateRoute role="any">
+              <Volunteer />
+            </PrivateRoute>
+          }
+        />
+
         {/* VOLUNTEER DASHBOARD */}
         <Route
           path="/volunteer-dashboard"
           element={
-            <PrivateRoute>
+            <PrivateRoute role="volunteer">
               <VolunteerDashboard />
             </PrivateRoute>
           }
@@ -103,18 +145,14 @@ function App() {
         {/* IMPACT MAP */}
         <Route
           path="/impact-map"
-          element={
-            <PrivateRoute>
-              <ImpactMap />
-            </PrivateRoute>
-          }
+          element={<ImpactMap />}
         />
 
         {/* FIELD REPORT */}
         <Route
           path="/field-report"
           element={
-            <PrivateRoute>
+            <PrivateRoute role="volunteer">
               <FieldReport />
             </PrivateRoute>
           }
@@ -124,13 +162,14 @@ function App() {
         <Route
           path="*"
           element={
-            <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white text-2xl">
+            <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] text-[#1C1F1E] text-2xl font-semibold">
               404 — Page Not Found
             </div>
           }
         />
-      </Routes>
-    </Router>
+        </Routes>
+      </Router>
+    </ToastProvider>
   );
 }
 
