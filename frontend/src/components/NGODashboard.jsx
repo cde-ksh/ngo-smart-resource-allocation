@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import {
@@ -25,8 +25,10 @@ import {
   assignVolunteer,
   markFulfilled,
   getFieldReports,
+  getVolunteers,
   getStoredNgo,
   setStoredNgo,
+  subscribeToEvents,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
 
@@ -37,6 +39,7 @@ const NGODashboard = () => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [missions, setMissions] = useState([]);
+  const [volunteers, setVolunteers] = useState([]);
   const [fieldReports, setFieldReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -54,9 +57,10 @@ const NGODashboard = () => {
   });
 
   const fetchDashboardPayload = async () => {
-    const [reqData, reportData] = await Promise.allSettled([
+    const [reqData, reportData, volData] = await Promise.allSettled([
       getRequests(),
       getFieldReports(),
+      getVolunteers(),
     ]);
     return {
       missions:
@@ -71,14 +75,27 @@ const NGODashboard = () => {
             ? reportData.value
             : []
           : null,
+      volunteers:
+        volData.status === "fulfilled"
+          ? Array.isArray(volData.value?.data)
+            ? volData.value.data
+            : Array.isArray(volData.value)
+            ? volData.value
+            : []
+          : null,
     };
   };
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const { missions: nextMissions, reports } = await fetchDashboardPayload();
+      const {
+        missions: nextMissions,
+        reports,
+        volunteers: nextVolunteers,
+      } = await fetchDashboardPayload();
       if (nextMissions !== null) setMissions(nextMissions);
       if (reports !== null) setFieldReports(reports);
+      if (nextVolunteers !== null) setVolunteers(nextVolunteers);
     } catch (error) {
       console.log("Fetch dashboard data failed:", error);
     } finally {
@@ -88,20 +105,32 @@ const NGODashboard = () => {
 
   useEffect(() => {
     let active = true;
-    fetchDashboardPayload()
-      .then(({ missions: nextMissions, reports }) => {
-        if (!active) return;
-        if (nextMissions !== null) setMissions(nextMissions);
-        if (reports !== null) setFieldReports(reports);
-      })
-      .catch((error) => {
-        console.log("Fetch dashboard data failed:", error);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const sync = () => {
+      fetchDashboardPayload()
+        .then(({ missions: nextMissions, reports, volunteers: nextVolunteers }) => {
+          if (!active) return;
+          if (nextMissions !== null) setMissions(nextMissions);
+          if (reports !== null) setFieldReports(reports);
+          if (nextVolunteers !== null) setVolunteers(nextVolunteers);
+        })
+        .catch((error) => {
+          console.log("Fetch dashboard data failed:", error);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    sync();
+    const intervalId = setInterval(sync, 5000);
+    const unsubscribe = subscribeToEvents(sync);
+    window.addEventListener("focus", sync);
+
     return () => {
       active = false;
+      clearInterval(intervalId);
+      unsubscribe();
+      window.removeEventListener("focus", sync);
     };
   }, []);
 
@@ -152,10 +181,24 @@ const NGODashboard = () => {
   const handleMatchPreview = async (mission) => {
     try {
       const matches = await matchVolunteers(mission.id);
+      const matchedList = Array.isArray(matches) ? matches : [];
+      const matchedIds = new Set(
+        matchedList.map((item) => item?.volunteer?.id).filter(Boolean)
+      );
+
+      // Include all willing/available volunteers even if not top-scored by auto-match
+      const willingExtras = volunteers
+        .filter((v) => v.availability && !matchedIds.has(v.id))
+        .map((v) => ({
+          volunteer: v,
+          score: "Willing",
+        }));
+
       setMatchPreview({
         requestId: mission.id,
         requestTitle: mission.title,
-        candidates: Array.isArray(matches) ? matches : [],
+        urgency: mission.urgency,
+        candidates: [...matchedList, ...willingExtras],
       });
     } catch (error) {
       showToast(error.message || "Matching Failed", "error");
@@ -197,6 +240,20 @@ const NGODashboard = () => {
       showToast(error.message || "Delete failed", "error");
     }
   };
+
+  const stats = useMemo(
+    () => ({
+      totalMissions: missions.length,
+      emergencies: missions.filter(
+        (r) =>
+          (r.urgency === "critical" || r.urgency === "high") &&
+          r.status !== "completed"
+      ).length,
+      activeMissions: missions.filter((r) => r.status !== "completed").length,
+      willingVolunteers: volunteers.filter((v) => v.availability).length,
+    }),
+    [missions, volunteers]
+  );
 
   const filteredMissions = missions.filter((mission) => {
     const q = searchTerm.toLowerCase();
@@ -308,6 +365,33 @@ const NGODashboard = () => {
         <div className="p-6">
           <h1 className="text-3xl font-bold mb-6 text-[#1C1F1E]">Community Missions</h1>
 
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl shadow-sm">
+              <p className="text-xs text-[#5C6360]">Total Missions</p>
+              <p className="text-2xl font-bold text-[#1C1F1E] mt-1">
+                {stats.totalMissions}
+              </p>
+            </div>
+            <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl shadow-sm">
+              <p className="text-xs text-[#5C6360]">High Priority</p>
+              <p className="text-2xl font-bold text-[#D96B43] mt-1">
+                {stats.emergencies}
+              </p>
+            </div>
+            <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl shadow-sm">
+              <p className="text-xs text-[#5C6360]">Active Missions</p>
+              <p className="text-2xl font-bold text-[#1B4332] mt-1">
+                {stats.activeMissions}
+              </p>
+            </div>
+            <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl shadow-sm">
+              <p className="text-xs text-[#5C6360]">Willing Volunteers</p>
+              <p className="text-2xl font-bold text-[#1B4332] mt-1">
+                {stats.willingVolunteers}
+              </p>
+            </div>
+          </div>
+
           {loading ? (
             <div className="bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-6 text-[#5C6360]">
               Loading missions...
@@ -368,16 +452,23 @@ const NGODashboard = () => {
                             <>
                               <button
                                 onClick={() => handleAllocate(m)}
+                                title={
+                                  m.urgency === "high" || m.urgency === "critical"
+                                    ? "Optional auto-allocation (or assign willing volunteers directly)"
+                                    : "Auto-allocate best volunteers"
+                                }
                                 className="bg-[#1B4332] hover:bg-[#122E22] text-white px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1"
                               >
                                 <Sparkles size={12} />
-                                Allocate
+                                {m.urgency === "high" || m.urgency === "critical"
+                                  ? "Auto-Allocate"
+                                  : "Allocate"}
                               </button>
                               <button
                                 onClick={() => handleMatchPreview(m)}
                                 className="bg-[#EFECE6] hover:bg-[#E5E1D8] border border-[#DCD8D0] text-[#1C1F1E] px-3 py-1 rounded-lg text-xs font-medium transition"
                               >
-                                Match
+                                Willing Volunteers
                               </button>
                               <button
                                 onClick={() => handleFulfill(m.id)}
@@ -618,7 +709,7 @@ const NGODashboard = () => {
             >
               <div className="flex justify-between items-center">
                 <h3 className="text-lg font-bold text-[#1C1F1E]">
-                  Candidate Matches: {matchPreview.requestTitle}
+                  Willing & Matched Volunteers: {matchPreview.requestTitle}
                 </h3>
                 <button onClick={() => setMatchPreview(null)} className="text-[#5C6360] hover:text-[#1C1F1E]">
                   <X size={18} />

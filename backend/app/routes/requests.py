@@ -8,6 +8,7 @@ from app.schemas.requests import RequestCreate, RequestUpdate
 from app.database import get_db
 from app.services.fulfillment import mark_fulfilled
 from app.utils.geocode import get_coordinates
+from app.utils.events import broadcast_event
 
 
 router = APIRouter(
@@ -41,6 +42,7 @@ def create_requests(request: RequestCreate, db: Session = Depends(get_db)):
     db.add(new_request)
     db.commit()
     db.refresh(new_request)
+    broadcast_event("missions_updated")
 
     return new_request
 
@@ -101,6 +103,7 @@ def delete_request(id: int, db: Session = Depends(get_db)):
 
     db.delete(request)
     db.commit()
+    broadcast_event("missions_updated")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

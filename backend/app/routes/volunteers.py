@@ -10,6 +10,8 @@ from app.schemas.volunteers import (
     VolunteerLoginRequest,
 )
 from app.utils.geocode import get_coordinates
+from app.utils.auth import create_access_token
+from app.services.allocation_service import recommend_requests_for_volunteer
 
 
 router = APIRouter(
@@ -52,6 +54,7 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
 
     return {
         "status": "success",
+        "token": create_access_token(new_volunteer.id, "volunteer"),
         "data": new_volunteer
     }
 
@@ -72,7 +75,24 @@ def login_volunteer(payload: VolunteerLoginRequest, db: Session = Depends(get_db
 
     return {
         "status": "success",
+        "token": create_access_token(volunteer.id, "volunteer"),
         "data": volunteer
+    }
+
+
+# ---------------- RECOMMENDATIONS ---------------- #
+@router.get("/{id}/recommendations")
+def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
+    recommendations = recommend_requests_for_volunteer(id, db)
+    if recommendations is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Volunteer with id {id} not found"
+        )
+
+    return {
+        "status": "success",
+        "data": recommendations
     }
 
 
@@ -100,7 +120,24 @@ def get_volunteer(id: int, db: Session = Depends(get_db)):
 
     return {
         "status": "success",
+        "token": create_access_token(volunteer.id, "volunteer"),
         "data": volunteer
+    }
+
+
+# ---------------- RECOMMENDATIONS ---------------- #
+@router.get("/{id}/recommendations")
+def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
+    recommendations = recommend_requests_for_volunteer(id, db)
+    if recommendations is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Volunteer with id {id} not found"
+        )
+
+    return {
+        "status": "success",
+        "data": recommendations
     }
 
 
@@ -178,5 +215,22 @@ def update_volunteer(id: int, updated_data: VolunteerUpdate, db: Session = Depen
 
     return {
         "status": "success",
+        "token": create_access_token(volunteer.id, "volunteer"),
         "data": volunteer
+    }
+
+
+# ---------------- RECOMMENDATIONS ---------------- #
+@router.get("/{id}/recommendations")
+def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
+    recommendations = recommend_requests_for_volunteer(id, db)
+    if recommendations is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Volunteer with id {id} not found"
+        )
+
+    return {
+        "status": "success",
+        "data": recommendations
     }

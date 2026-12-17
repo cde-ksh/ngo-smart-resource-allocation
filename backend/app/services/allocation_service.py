@@ -73,11 +73,31 @@ def parse_skills(raw_skills: str | None) -> list[str]:
     ]
 
 
+SKILL_SYNONYMS = {
+    "medical": {"medical", "first aid", "doctor", "nurse", "paramedic", "healthcare"},
+    "rescue": {"rescue", "search", "evacuation", "swimming", "disaster"},
+    "food": {"food", "cooking", "water", "ration", "nutrition"},
+    "logistics": {"logistics", "transport", "driving", "delivery", "supply"},
+    "shelter": {"shelter", "tent", "construction", "carpentry"},
+}
+
+
+def _skills_match(req_skill: str, vol_skill: str) -> bool:
+    if req_skill in vol_skill or vol_skill in req_skill:
+        return True
+    for group in SKILL_SYNONYMS.values():
+        if any(term in req_skill for term in group) and any(
+            term in vol_skill for term in group
+        ):
+            return True
+    return False
+
+
 def count_matched_skills(req_skills: list[str], volunteer_skills: list[str]) -> int:
     return sum(
         1
         for rs in req_skills
-        if any(rs in vs or vs in rs for vs in volunteer_skills)
+        if any(_skills_match(rs, vs) for vs in volunteer_skills)
     )
 
 
@@ -389,3 +409,106 @@ def allocate_volunteers_to_request(
     db.refresh(request)
 
     return allocated
+
+
+# =====================================
+# VOLUNTEER-SIDE RECOMMENDATIONS
+# =====================================
+
+def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
+    """
+    Recommend open disaster requests for a volunteer based on:
+    1. Skills (highest priority)
+    2. Location (district / state match)
+    3. Distance (closer is better)
+    4. Experience (lowest priority)
+    """
+    volunteer = db.query(Volunteers).filter(Volunteers.id == volunteer_id).first()
+    if not volunteer:
+        return None
+
+    open_requests = (
+        db.query(Requests)
+        .filter(
+            Requests.status.notin_(["completed", "cancelled"]),
+            Requests.is_fulfilled == False,
+        )
+        .all()
+    )
+
+    volunteer_skills = parse_skills(volunteer.skills)
+    vol_district = (volunteer.district or "").strip().lower()
+    vol_state = (volunteer.state or "").strip().lower()
+    completed_tasks = getattr(volunteer, "completed_tasks", 0) or 0
+
+    recommendations = []
+
+    for req in open_requests:
+        req_skills = parse_skills(req.required_skills)
+        matched_skills = count_matched_skills(req_skills, volunteer_skills)
+
+        # 1. Skills (highest priority)
+        skill_score = matched_skills * 100
+
+        # 2. Location (district / state)
+        req_district = (req.district or "").strip().lower()
+        req_state = (req.state or "").strip().lower()
+        location_match = None
+        location_score = 0
+        if vol_district and req_district and vol_district == req_district:
+            location_match = "district"
+            location_score = 40
+        elif vol_state and req_state and vol_state == req_state:
+            location_match = "state"
+            location_score = 20
+
+        # 3. Distance
+        distance = calculate_distance(
+            volunteer.latitude,
+            volunteer.longitude,
+            req.latitude,
+            req.longitude,
+        )
+        distance_score = max(0.0, MAX_DISTANCE - distance) * 0.5
+
+        # 4. Experience (lowest priority)
+        experience_score = min(completed_tasks, 20) * 0.25
+
+        total_score = round(
+            skill_score + location_score + distance_score + experience_score, 2
+        )
+
+        reasons = []
+        if matched_skills > 0:
+            reasons.append(f"{matched_skills} skill match(es)")
+        if location_match == "district":
+            reasons.append("Same district")
+        elif location_match == "state":
+            reasons.append("Same state")
+        if distance < MAX_DISTANCE:
+            reasons.append(f"{round(distance, 1)} km away")
+        if completed_tasks > 0:
+            reasons.append(f"{completed_tasks} completed task(s)")
+
+        recommendations.append({
+            "id": req.id,
+            "title": req.title,
+            "description": req.description,
+            "district": req.district,
+            "state": req.state,
+            "latitude": req.latitude,
+            "longitude": req.longitude,
+            "urgency": req.urgency,
+            "required_skills": req.required_skills,
+            "volunteers_required": req.volunteers_required,
+            "status": req.status,
+            "ngo_id": req.ngo_id,
+            "recommendation_score": total_score,
+            "matched_skills": matched_skills,
+            "location_match": location_match,
+            "distance_km": round(distance, 2),
+            "reason": " • ".join(reasons) if reasons else "Open disaster request",
+        })
+
+    recommendations.sort(key=lambda item: item["recommendation_score"], reverse=True)
+    return recommendations

@@ -20,7 +20,12 @@ const parseErrorDetail = async (res, fallbackMessage) => {
 };
 
 const requestJson = async (path, options = {}, fallbackError = "Request failed") => {
-  const res = await fetch(`${BASE_URL}${path}`, options);
+  const token = localStorage.getItem("impactsync_token");
+  const headers = {
+    ...(options.headers || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
   if (!res.ok) {
     const detail = await parseErrorDetail(res, fallbackError);
     throw new Error(detail);
@@ -29,6 +34,25 @@ const requestJson = async (path, options = {}, fallbackError = "Request failed")
     return null;
   }
   return res.json();
+};
+
+export const setStoredToken = (token) => {
+  if (token) {
+    localStorage.setItem("impactsync_token", token);
+  } else {
+    localStorage.removeItem("impactsync_token");
+  }
+};
+
+export const subscribeToEvents = (onUpdate) => {
+  if (typeof EventSource === "undefined") return () => {};
+  const source = new EventSource(`${BASE_URL}/events`);
+  source.onmessage = (event) => {
+    if (event.data && event.data !== "connected") {
+      onUpdate(event.data);
+    }
+  };
+  return () => source.close();
 };
 
 /*
@@ -148,6 +172,13 @@ export const updateVolunteer = async (id, data) =>
       body: JSON.stringify(data),
     },
     "Failed to update volunteer profile"
+  );
+
+export const getVolunteerRecommendations = async (id) =>
+  requestJson(
+    `/volunteers/${id}/recommendations`,
+    {},
+    "Failed to fetch volunteer recommendations"
   );
 
 export const loginVolunteer = async (payload) =>

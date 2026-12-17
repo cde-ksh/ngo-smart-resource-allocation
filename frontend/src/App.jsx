@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -6,23 +6,29 @@ import {
   Navigate,
 } from "react-router-dom";
 
-import LandingPage from "./components/Landingpage";
-import LoginCredential from "./components/LoginCredential";
-import NgoProfile from "./components/NgoProfile";
-import VolunteerDashboard from "./components/VolunteerDashboard";
-import VolunteerLogin from "./components/VolunteerLogin";
-import VolunteerProfile from "./components/VolunteerProfile";
-import NGODashboard from "./components/NGODashboard";
-import ImpactMap from "./components/ImpactMap";
-import FieldReport from "./components/FieldReport";
-import Volunteer from "./components/Volunteer";
-import VolunteerForm from "./components/VolunteerForm";
-import {
-  AboutPage,
-  OurWorkPage,
-  NgosPage,
-  DisastersPage,
-} from "./components/PublicPages";
+const LandingPage = lazy(() => import("./components/Landingpage"));
+const LoginCredential = lazy(() => import("./components/LoginCredential"));
+const NgoProfile = lazy(() => import("./components/NgoProfile"));
+const VolunteerDashboard = lazy(() => import("./components/VolunteerDashboard"));
+const VolunteerLogin = lazy(() => import("./components/VolunteerLogin"));
+const VolunteerProfile = lazy(() => import("./components/VolunteerProfile"));
+const NGODashboard = lazy(() => import("./components/NGODashboard"));
+const ImpactMap = lazy(() => import("./components/ImpactMap"));
+const FieldReport = lazy(() => import("./components/FieldReport"));
+const Volunteer = lazy(() => import("./components/Volunteer"));
+const VolunteerForm = lazy(() => import("./components/VolunteerForm"));
+const AboutPage = lazy(() =>
+  import("./components/PublicPages").then((m) => ({ default: m.AboutPage }))
+);
+const OurWorkPage = lazy(() =>
+  import("./components/PublicPages").then((m) => ({ default: m.OurWorkPage }))
+);
+const NgosPage = lazy(() =>
+  import("./components/PublicPages").then((m) => ({ default: m.NgosPage }))
+);
+const DisastersPage = lazy(() =>
+  import("./components/PublicPages").then((m) => ({ default: m.DisastersPage }))
+);
 import { ToastProvider } from "./components/ToastProvider";
 import { getStoredNgo, getStoredVolunteer } from "./api/api";
 
@@ -59,7 +65,14 @@ function App() {
   return (
     <ToastProvider>
       <Router>
-        <Routes>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#F8F7F4] flex items-center justify-center text-[#5C6360] text-sm">
+              Loading...
+            </div>
+          }
+        >
+          <Routes>
         {/* LANDING PAGE */}
         <Route
           path="/"
@@ -168,6 +181,7 @@ function App() {
           }
         />
         </Routes>
+        </Suspense>
       </Router>
     </ToastProvider>
   );

@@ -32,6 +32,49 @@ export default function VolunteerForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const cleanedName = formData.name.trim();
+    if (cleanedName.length < 2 || !/^[a-zA-Z\s.'-]+$/.test(cleanedName)) {
+      setError("Please enter a valid full name (at least 2 letters).");
+      return;
+    }
+
+    const cleanedPhone = formData.phone.replace(/[\s\-()]+/g, "").trim();
+    if (!/^\+?[0-9]{10,15}$/.test(cleanedPhone)) {
+      setError("Please enter a valid phone number (10 to 15 digits).");
+      return;
+    }
+
+    const cleanedEmail = formData.email.trim();
+    if (
+      !cleanedEmail ||
+      cleanedEmail.includes("..") ||
+      !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(cleanedEmail)
+    ) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (formData.skills.trim().length < 2) {
+      setError("Please enter at least one valid skill.");
+      return;
+    }
+
+    if (
+      formData.district.trim().length < 2 ||
+      !/^[a-zA-Z\s.'-]+$/.test(formData.district.trim()) ||
+      formData.state.trim().length < 2 ||
+      !/^[a-zA-Z\s.'-]+$/.test(formData.state.trim())
+    ) {
+      setError("Please enter a valid district and state (at least 2 letters).");
+      return;
+    }
+
+    if (formData.address.trim().length < 5) {
+      setError("Please enter a valid address (at least 5 characters).");
+      return;
+    }
+
     setSubmitting(true);
 
     try {

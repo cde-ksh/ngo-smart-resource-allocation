@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.services.allocation_service import allocate_volunteers_to_request
+from app.utils.events import broadcast_event
 
 router = APIRouter(
     prefix="/allocation",
@@ -23,6 +24,8 @@ def smart_allocate(request_id: int, db: Session = Depends(get_db)):
             "message": "No suitable volunteers found",
             "allocated_volunteers": []
         }
+
+    broadcast_event("missions_updated")
 
     return {
         "message": "Smart volunteer allocation completed",
