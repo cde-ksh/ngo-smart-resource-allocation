@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.services.allocation_service import allocate_volunteers_to_request
 from app.utils.events import broadcast_event
+from app.utils.auth import require_role
 
 router = APIRouter(
     prefix="/allocation",
@@ -10,7 +11,11 @@ router = APIRouter(
 )
 
 @router.post("/{request_id}")
-def smart_allocate(request_id: int, db: Session = Depends(get_db)):
+def smart_allocate(
+    request_id: int,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo")),
+):
     allocated = allocate_volunteers_to_request(request_id, db)
 
     if allocated is None:

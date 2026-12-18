@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, status, Response, Depends
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 from app.models.field_reports import FieldReports
 from app.models.ngos import NGOs
@@ -9,6 +10,7 @@ from app.database import get_db
 from app.services.fulfillment import mark_fulfilled
 from app.utils.geocode import get_coordinates
 from app.utils.events import broadcast_event
+from app.utils.auth import require_role
 
 
 router = APIRouter(
@@ -19,7 +21,11 @@ router = APIRouter(
 
 # creating requests
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def create_requests(request: RequestCreate, db: Session = Depends(get_db)):
+def create_requests(
+    request: RequestCreate,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo")),
+):
     data = request.model_dump()
 
     if data.get("ngo_id") is not None:
@@ -47,10 +53,24 @@ def create_requests(request: RequestCreate, db: Session = Depends(get_db)):
     return new_request
 
 
-# get all requests
+def _urgency_order():
+    return case(
+        (Requests.urgency == "critical", 1),
+        (Requests.urgency == "high", 2),
+        (Requests.urgency == "medium", 3),
+        (Requests.urgency == "low", 4),
+        else_=5,
+    )
+
+
+# get all requests (prioritized by urgency)
 @router.get("/")
 def get_requests(db: Session = Depends(get_db)):
-    requests = db.query(Requests).all()
+    requests = (
+        db.query(Requests)
+        .order_by(_urgency_order(), Requests.requested_at.desc())
+        .all()
+    )
     return requests
 
 
@@ -60,9 +80,12 @@ def search_requests(
     q: str = "",
     db: Session = Depends(get_db)
 ):
-    results = db.query(Requests).filter(
-        Requests.title.ilike(f"%{q}%")
-    ).all()
+    results = (
+        db.query(Requests)
+        .filter(Requests.title.ilike(f"%{q}%"))
+        .order_by(_urgency_order(), Requests.requested_at.desc())
+        .all()
+    )
 
     return results
 
@@ -80,7 +103,11 @@ def get_request(id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/{id}")
-def delete_request(id: int, db: Session = Depends(get_db)):
+def delete_request(
+    id: int,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo")),
+):
     request = db.query(Requests).filter(Requests.id == id).first()
     if not request:
         raise HTTPException(
@@ -109,7 +136,12 @@ def delete_request(id: int, db: Session = Depends(get_db)):
 
 # update requests
 @router.put("/{id}")
-def update_request(id: int, updated_request: RequestUpdate, db: Session = Depends(get_db)):
+def update_request(
+    id: int,
+    updated_request: RequestUpdate,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo")),
+):
     request = db.query(Requests).filter(
         Requests.id == id
     ).first()

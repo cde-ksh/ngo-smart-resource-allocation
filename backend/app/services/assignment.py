@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.models.requests import Requests
 from app.models.volunteers import Volunteers
+from app.models.assignments import VolunteerAssignments
 from app.services.allocation_service import MAX_TASKS, apply_volunteer_assignment
 
 
@@ -63,10 +64,19 @@ def assign_volunteer(
     # CHECK IF VOLUNTEER ALREADY ASSIGNED
     # =====================================
 
-    if volunteer.assigned_request_id is not None:
+    already_assigned = (
+        db.query(VolunteerAssignments)
+        .filter(
+            VolunteerAssignments.volunteer_id == volunteer.id,
+            VolunteerAssignments.request_id == request.id,
+            VolunteerAssignments.status == "active",
+        )
+        .first()
+    )
+    if already_assigned or volunteer.assigned_request_id == request.id:
         raise HTTPException(
             status_code=400,
-            detail="Volunteer already assigned"
+            detail="Volunteer already assigned to this request"
         )
 
     if not volunteer.availability or (volunteer.active_tasks or 0) >= MAX_TASKS:
@@ -79,7 +89,7 @@ def assign_volunteer(
     # ASSIGN VOLUNTEER
     # =====================================
 
-    apply_volunteer_assignment(volunteer, request)
+    apply_volunteer_assignment(volunteer, request, db)
 
     db.commit()
     db.refresh(request)

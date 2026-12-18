@@ -1,0 +1,28 @@
+from typing import Optional, Literal
+from pydantic import BaseModel, Field
+
+
+ResourceCategory = Literal["food", "medicines", "clothing", "shelter", "essentials"]
+
+
+class ResourceCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    category: ResourceCategory = "essentials"
+    quantity: int = Field(..., ge=0)
+    unit: str = Field("units", min_length=1, max_length=50)
+    district: Optional[str] = None
+    state: Optional[str] = None
+    ngo_id: Optional[int] = None
+
+
+class ResourceUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    category: Optional[ResourceCategory] = None
+    quantity: Optional[int] = Field(None, ge=0)
+    unit: Optional[str] = Field(None, min_length=1, max_length=50)
+    district: Optional[str] = None
+    state: Optional[str] = None
+
+
+class ResourceAllocateRequest(BaseModel):
+    quantity: int = Field(..., gt=0)

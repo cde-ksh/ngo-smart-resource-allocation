@@ -22,5 +22,6 @@ class NGOOut(BaseModel):
     location: Optional[str] = None
     website: Optional[str] = None
     status: str
+    token: Optional[str] = None
 
     model_config = {"from_attributes": True}

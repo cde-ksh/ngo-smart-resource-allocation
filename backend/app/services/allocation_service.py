@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.volunteers import Volunteers
 from app.models.requests import Requests
+from app.models.assignments import VolunteerAssignments
 from app.services.data_loader import population_map, rainfall_map
 
 
@@ -101,7 +102,11 @@ def count_matched_skills(req_skills: list[str], volunteer_skills: list[str]) -> 
     )
 
 
-def apply_volunteer_assignment(volunteer: Volunteers, request: Requests) -> None:
+def apply_volunteer_assignment(
+    volunteer: Volunteers,
+    request: Requests,
+    db: Session | None = None,
+) -> None:
     volunteer.active_tasks = (getattr(volunteer, "active_tasks", 0) or 0) + 1
     if volunteer.active_tasks >= MAX_TASKS:
         volunteer.availability = False
@@ -110,6 +115,24 @@ def apply_volunteer_assignment(volunteer: Volunteers, request: Requests) -> None
     request.status = "assigned"
     if request.assigned_at is None:
         request.assigned_at = datetime.now(timezone.utc)
+    if db is not None:
+        existing = (
+            db.query(VolunteerAssignments)
+            .filter(
+                VolunteerAssignments.volunteer_id == volunteer.id,
+                VolunteerAssignments.request_id == request.id,
+                VolunteerAssignments.status == "active",
+            )
+            .first()
+        )
+        if not existing:
+            db.add(
+                VolunteerAssignments(
+                    volunteer_id=volunteer.id,
+                    request_id=request.id,
+                    status="active",
+                )
+            )
 
 
 def calculate_volunteer_score(
@@ -393,7 +416,7 @@ def allocate_volunteers_to_request(
             if not volunteer.availability:
                 continue
 
-            apply_volunteer_assignment(volunteer, request)
+            apply_volunteer_assignment(volunteer, request, db)
             allocated.append(item)
 
         db.commit()

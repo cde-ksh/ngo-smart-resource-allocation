@@ -41,14 +41,15 @@ SESSION ROUTE GUARD
 function PrivateRoute({ children, role = "any" }) {
   const ngo = getStoredNgo();
   const volunteer = getStoredVolunteer();
+  const token = localStorage.getItem("impactsync_token");
 
-  if (role === "ngo" && !ngo) {
+  if (role === "ngo" && (!ngo || !token)) {
     return <Navigate to="/ngo-login" replace />;
   }
-  if (role === "volunteer" && !volunteer) {
+  if (role === "volunteer" && (!volunteer || !token)) {
     return <Navigate to="/volunteer-login" replace />;
   }
-  if (role === "any" && !ngo && !volunteer) {
+  if (role === "any" && ((!ngo && !volunteer) || !token)) {
     return <Navigate to="/" replace />;
   }
 

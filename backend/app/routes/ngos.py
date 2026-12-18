@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.ngos import NGOs
 from app.schemas.ngos import NGORegister, NGOLogin, NGOOut
+from app.utils.auth import create_access_token
 
 router = APIRouter(
     prefix="/ngos",
@@ -54,7 +55,9 @@ def register_ngo(payload: NGORegister, db: Session = Depends(get_db)):
     db.add(ngo)
     db.commit()
     db.refresh(ngo)
-    return ngo
+    out = NGOOut.model_validate(ngo)
+    out.token = create_access_token(ngo.id, "ngo")
+    return out
 
 
 @router.post("/login", response_model=NGOOut)
@@ -66,7 +69,9 @@ def login_ngo(payload: NGOLogin, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
-    return ngo
+    out = NGOOut.model_validate(ngo)
+    out.token = create_access_token(ngo.id, "ngo")
+    return out
 
 
 @router.get("/", response_model=list[NGOOut])

@@ -73,8 +73,10 @@ export const getStoredNgo = () => {
 export const setStoredNgo = (ngo) => {
   if (ngo) {
     localStorage.setItem("impactsync_ngo", JSON.stringify(ngo));
+    if (ngo.token) setStoredToken(ngo.token);
   } else {
     localStorage.removeItem("impactsync_ngo");
+    setStoredToken(null);
   }
 };
 
@@ -152,8 +154,8 @@ export const getVolunteers = async () =>
 export const getVolunteerById = async (id) =>
   requestJson(`/volunteers/${id}`, {}, "Failed to fetch volunteer profile");
 
-export const createVolunteer = async (data) =>
-  requestJson(
+export const createVolunteer = async (data) => {
+  const res = await requestJson(
     "/volunteers/",
     {
       method: "POST",
@@ -162,6 +164,9 @@ export const createVolunteer = async (data) =>
     },
     "Failed to register volunteer"
   );
+  if (res?.token) setStoredToken(res.token);
+  return res;
+};
 
 export const updateVolunteer = async (id, data) =>
   requestJson(
@@ -181,8 +186,8 @@ export const getVolunteerRecommendations = async (id) =>
     "Failed to fetch volunteer recommendations"
   );
 
-export const loginVolunteer = async (payload) =>
-  requestJson(
+export const loginVolunteer = async (payload) => {
+  const res = await requestJson(
     "/volunteers/login",
     {
       method: "POST",
@@ -191,6 +196,9 @@ export const loginVolunteer = async (payload) =>
     },
     "Volunteer login failed"
   );
+  if (res?.token) setStoredToken(res.token);
+  return res;
+};
 
 /*
 ====================================
@@ -217,6 +225,38 @@ export const assignVolunteer = async (requestId, volunteerId) =>
     `/assign/${requestId}/${volunteerId}`,
     { method: "POST" },
     "Volunteer assignment failed"
+  );
+
+export const allocateResource = async (resourceId, requestId, quantity) =>
+  requestJson(
+    `/resources/${resourceId}/allocate/${requestId}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quantity: Number(quantity) }),
+    },
+    "Failed to allocate resource"
+  );
+
+export const getResources = async () =>
+  requestJson("/resources/", {}, "Failed to fetch resources");
+
+export const createResource = async (data) =>
+  requestJson(
+    "/resources/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to add resource"
+  );
+
+export const deleteResource = async (resourceId) =>
+  requestJson(
+    `/resources/${resourceId}`,
+    { method: "DELETE" },
+    "Failed to delete resource"
   );
 
 export const markFulfilled = async (requestId) =>

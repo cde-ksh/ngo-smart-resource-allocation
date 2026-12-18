@@ -1,0 +1,1 @@
+import{W as e,z as t}from"./api-DVZLESZe.js";var n=e(t(),1),r=(0,n.createContext)(null);function i(){let e=(0,n.useContext)(r);if(!e)throw Error(`useToast must be used within a ToastProvider`);return e}export{i as n,r as t};

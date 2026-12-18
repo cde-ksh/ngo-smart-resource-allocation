@@ -26,6 +26,10 @@ import {
   markFulfilled,
   getFieldReports,
   getVolunteers,
+  getResources,
+  createResource,
+  allocateResource,
+  deleteResource,
   getStoredNgo,
   setStoredNgo,
   subscribeToEvents,
@@ -40,7 +44,16 @@ const NGODashboard = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [missions, setMissions] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
+  const [resources, setResources] = useState([]);
   const [fieldReports, setFieldReports] = useState([]);
+  const [resourceForm, setResourceForm] = useState({
+    name: "",
+    category: "food",
+    quantity: 50,
+    unit: "kits",
+  });
+  const [allocQty, setAllocQty] = useState({});
+  const [allocTarget, setAllocTarget] = useState({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [allocationResult, setAllocationResult] = useState(null);
@@ -57,10 +70,11 @@ const NGODashboard = () => {
   });
 
   const fetchDashboardPayload = async () => {
-    const [reqData, reportData, volData] = await Promise.allSettled([
+    const [reqData, reportData, volData, resData] = await Promise.allSettled([
       getRequests(),
       getFieldReports(),
       getVolunteers(),
+      getResources(),
     ]);
     return {
       missions:
@@ -83,6 +97,10 @@ const NGODashboard = () => {
             ? volData.value
             : []
           : null,
+      resources:
+        resData.status === "fulfilled" && Array.isArray(resData.value)
+          ? resData.value
+          : null,
     };
   };
 
@@ -92,10 +110,12 @@ const NGODashboard = () => {
         missions: nextMissions,
         reports,
         volunteers: nextVolunteers,
+        resources: nextResources,
       } = await fetchDashboardPayload();
       if (nextMissions !== null) setMissions(nextMissions);
       if (reports !== null) setFieldReports(reports);
       if (nextVolunteers !== null) setVolunteers(nextVolunteers);
+      if (nextResources !== null) setResources(nextResources);
     } catch (error) {
       console.log("Fetch dashboard data failed:", error);
     } finally {
@@ -107,11 +127,12 @@ const NGODashboard = () => {
     let active = true;
     const sync = () => {
       fetchDashboardPayload()
-        .then(({ missions: nextMissions, reports, volunteers: nextVolunteers }) => {
+        .then(({ missions: nextMissions, reports, volunteers: nextVolunteers, resources: nextResources }) => {
           if (!active) return;
           if (nextMissions !== null) setMissions(nextMissions);
           if (reports !== null) setFieldReports(reports);
           if (nextVolunteers !== null) setVolunteers(nextVolunteers);
+          if (nextResources !== null) setResources(nextResources);
         })
         .catch((error) => {
           console.log("Fetch dashboard data failed:", error);
@@ -223,6 +244,41 @@ const NGODashboard = () => {
       await loadDashboardData();
     } catch (error) {
       showToast(error.message || "Failed to mark fulfilled", "error");
+    }
+  };
+
+  const handleAddResource = async (e) => {
+    e.preventDefault();
+    try {
+      await createResource({
+        ...resourceForm,
+        quantity: Number(resourceForm.quantity),
+        ngo_id: storedNgo?.id || null,
+      });
+      setResourceForm({ name: "", category: "food", quantity: 50, unit: "kits" });
+      showToast("Supply added to inventory", "success");
+      await loadDashboardData();
+    } catch (error) {
+      showToast(error.message || "Failed to add supply", "error");
+    }
+  };
+
+  const handleAllocateSupply = async (resourceId) => {
+    const activeMissions = missions.filter(
+      (m) => m.status !== "completed" && m.status !== "cancelled"
+    );
+    const requestId = Number(allocTarget[resourceId] || activeMissions[0]?.id);
+    const qty = Number(allocQty[resourceId] || 10);
+    if (!requestId) {
+      showToast("No active mission selected", "error");
+      return;
+    }
+    try {
+      const res = await allocateResource(resourceId, requestId, qty);
+      showToast(res?.message || "Supply allocated", "success");
+      await loadDashboardData();
+    } catch (error) {
+      showToast(error.message || "Supply allocation failed", "error");
     }
   };
 
@@ -494,6 +550,154 @@ const NGODashboard = () => {
               </table>
             </div>
           )}
+
+          {/* RELIEF SUPPLY INVENTORY */}
+          <div className="mt-12 bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-6 shadow-sm">
+            <h3 className="text-xl font-bold text-[#1C1F1E] mb-4">
+              Relief Supply Inventory
+            </h3>
+
+            <form
+              onSubmit={handleAddResource}
+              className="grid grid-cols-1 sm:grid-cols-5 gap-3 mb-6"
+            >
+              <input
+                type="text"
+                placeholder="Supply name (e.g. Rice, First Aid)"
+                required
+                value={resourceForm.name}
+                onChange={(e) =>
+                  setResourceForm({ ...resourceForm, name: e.target.value })
+                }
+                className="sm:col-span-2 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
+              />
+              <select
+                value={resourceForm.category}
+                onChange={(e) =>
+                  setResourceForm({ ...resourceForm, category: e.target.value })
+                }
+                className="bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
+              >
+                <option value="food">Food</option>
+                <option value="medicines">Medicines</option>
+                <option value="clothing">Clothing</option>
+                <option value="shelter">Shelter</option>
+                <option value="essentials">Essentials</option>
+              </select>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={resourceForm.quantity}
+                  onChange={(e) =>
+                    setResourceForm({
+                      ...resourceForm,
+                      quantity: e.target.value,
+                    })
+                  }
+                  className="w-20 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-2 py-2 text-sm outline-none"
+                />
+                <input
+                  type="text"
+                  placeholder="unit"
+                  required
+                  value={resourceForm.unit}
+                  onChange={(e) =>
+                    setResourceForm({ ...resourceForm, unit: e.target.value })
+                  }
+                  className="w-20 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-2 py-2 text-sm outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="bg-[#1B4332] hover:bg-[#122E22] text-white rounded-xl px-4 py-2 text-sm font-semibold transition"
+              >
+                Add Supply
+              </button>
+            </form>
+
+            {resources.length === 0 ? (
+              <p className="text-sm text-[#5C6360]">
+                No supplies in inventory yet. Add food, medicines, clothing, or shelter kits above.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {resources.map((item) => {
+                  const activeMissions = missions.filter(
+                    (m) => m.status !== "completed" && m.status !== "cancelled"
+                  );
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-4 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-[#1C1F1E]">{item.name}</p>
+                          <p className="text-xs text-[#5C6360] capitalize">
+                            {item.category} • {item.quantity} {item.unit} available
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteResource(item.id);
+                            await loadDashboardData();
+                          }}
+                          className="text-[#5C6360] hover:text-[#B84A39] p-1"
+                          title="Delete supply"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+
+                      {activeMissions.length > 0 && item.quantity > 0 && (
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={allocTarget[item.id] || activeMissions[0]?.id}
+                            onChange={(e) =>
+                              setAllocTarget({
+                                ...allocTarget,
+                                [item.id]: e.target.value,
+                              })
+                            }
+                            className="flex-1 bg-[#FFFFFF] border border-[#DCD8D0] rounded-lg px-2 py-1.5 text-xs outline-none"
+                          >
+                            {activeMissions.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.title} ({m.urgency})
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={item.quantity}
+                            value={allocQty[item.id] ?? 10}
+                            onChange={(e) =>
+                              setAllocQty({
+                                ...allocQty,
+                                [item.id]: e.target.value,
+                              })
+                            }
+                            className="w-16 bg-[#FFFFFF] border border-[#DCD8D0] rounded-lg px-2 py-1.5 text-xs outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAllocateSupply(item.id)}
+                            className="bg-[#1B4332] hover:bg-[#122E22] text-white px-3 py-1.5 rounded-lg text-xs font-semibold"
+                          >
+                            Dispatch
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* ACTION PROOF GALLERY */}
           <div className="mt-12">

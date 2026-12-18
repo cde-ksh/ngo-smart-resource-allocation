@@ -63,6 +63,9 @@ const VolunteerLogin = () => {
       const res = await getVolunteers();
       const firstVol = res?.data?.[0];
       if (firstVol) {
+        if (firstVol.email) {
+          await loginVolunteer({ email: firstVol.email });
+        }
         setStoredVolunteer(firstVol);
       }
       navigate("/volunteer-dashboard");

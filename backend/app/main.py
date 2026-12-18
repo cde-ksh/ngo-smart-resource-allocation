@@ -11,6 +11,8 @@ from app.models import volunteers as volunteers_model  # noqa: F401
 from app.models import requests as requests_model  # noqa: F401
 from app.models import ngos as ngos_model  # noqa: F401
 from app.models import field_reports as field_reports_model  # noqa: F401
+from app.models import resources as resources_model  # noqa: F401
+from app.models import assignments as assignments_model  # noqa: F401
 
 from app.routes import (
     volunteers,
@@ -21,6 +23,7 @@ from app.routes import (
     fulfillment,
     ngos,
     field_reports,
+    resources,
 )
 
 # =====================================
@@ -87,3 +90,4 @@ app.include_router(assignment.router)
 app.include_router(fulfillment.router)
 app.include_router(ngos.router)
 app.include_router(field_reports.router)
+app.include_router(resources.router)

@@ -5,8 +5,11 @@ import json
 import os
 import time
 from typing import Optional
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 SECRET_KEY = os.getenv("APP_SECRET_KEY", "impact-sync-dev-secret-key").encode("utf-8")
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def create_access_token(subject_id: int, role: str, ttl_seconds: int = 86400 * 7) -> str:
@@ -34,3 +37,32 @@ def verify_access_token(token: str) -> Optional[dict]:
         return payload
     except Exception:
         return None
+
+
+def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
+) -> dict:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+    payload = verify_access_token(credentials.credentials)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+    return payload
+
+
+def require_role(*roles: str):
+    def _checker(user: dict = Depends(get_current_user)) -> dict:
+        if user.get("role") not in roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions for this action",
+            )
+        return user
+
+    return _checker
