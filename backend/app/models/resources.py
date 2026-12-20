@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, ForeignKey, Enum
+from sqlalchemy import Column, String, Integer, ForeignKey, Enum, Date
 from sqlalchemy.sql.sqltypes import TIMESTAMP
 from sqlalchemy.sql import func
 from ..database import Base
@@ -16,6 +16,8 @@ class Resources(Base):
     )
     quantity = Column(Integer, nullable=False, default=0)
     unit = Column(String(50), nullable=False, default="units")
+    batch_code = Column(String(100), nullable=True)
+    expiry_date = Column(Date, nullable=True)
     district = Column(String(100), nullable=True)
     state = Column(String(100), nullable=True)
     ngo_id = Column(Integer, ForeignKey("ngos.id"), nullable=True)
@@ -30,3 +32,18 @@ class ResourceAllocations(Base):
     request_id = Column(Integer, ForeignKey("ngo_requests.id"), nullable=False)
     quantity_allocated = Column(Integer, nullable=False)
     allocated_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
+
+
+class RequestSupplyNeeds(Base):
+    __tablename__ = "request_supply_needs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True, nullable=False)
+    request_id = Column(Integer, ForeignKey("ngo_requests.id"), nullable=False)
+    category = Column(
+        Enum("food", "medicines", "clothing", "shelter", "essentials", name="supply_need_categories"),
+        nullable=False,
+        default="essentials",
+    )
+    quantity_needed = Column(Integer, nullable=False, default=1)
+    quantity_fulfilled = Column(Integer, nullable=False, default=0)
+    unit = Column(String(50), nullable=False, default="units")

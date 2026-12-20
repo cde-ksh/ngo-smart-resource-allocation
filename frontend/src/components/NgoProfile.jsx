@@ -18,6 +18,7 @@ import {
   getStoredNgo,
   setStoredNgo,
 } from "../api/api";
+import NGOHeader from "./NGOHeader";
 
 const NGOProfile = () => {
   const navigate = useNavigate();
@@ -99,37 +100,8 @@ const NGOProfile = () => {
     .join("");
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] overflow-x-hidden relative">
-      {/* TOP NAVBAR */}
-      <nav className="relative z-10 flex items-center justify-between px-6 md:px-8 py-6 border-b border-[#DCD8D0] bg-[#EFECE6]/90 backdrop-blur-md">
-        <div
-          onClick={() => navigate("/")}
-          className="text-xl font-bold tracking-widest cursor-pointer text-[#1C1F1E]"
-        >
-          IMPACT<span className="text-[#1B4332]">SYNC</span>
-        </div>
-
-        <div className="flex items-center gap-6">
-          <button
-            onClick={() => navigate("/volunteers")}
-            className="text-[#5C6360] hover:text-[#1C1F1E] text-sm font-medium transition flex items-center gap-1.5"
-          >
-            <Users size={15} />
-            Volunteers
-          </button>
-
-          <button
-            onClick={() => {
-              setStoredNgo(null);
-              navigate("/");
-            }}
-            className="flex items-center text-[#B84A39] hover:opacity-80 text-sm font-medium transition"
-          >
-            <LogOut size={16} className="mr-2" />
-            Exit
-          </button>
-        </div>
-      </nav>
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36] overflow-x-hidden relative">
+      <NGOHeader />
 
       {/* MAIN CONTENT */}
       <main className="relative z-10 max-w-6xl mx-auto px-6 py-12">

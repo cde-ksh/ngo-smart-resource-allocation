@@ -11,7 +11,7 @@ from app.schemas.volunteers import (
     VolunteerLoginRequest,
 )
 from app.utils.geocode import get_coordinates
-from app.utils.auth import create_access_token
+from app.utils.auth import create_access_token, require_role
 from app.services.allocation_service import recommend_requests_for_volunteer
 
 
@@ -81,40 +81,6 @@ def login_volunteer(payload: VolunteerLoginRequest, db: Session = Depends(get_db
     }
 
 
-# ---------------- ASSIGNMENTS ---------------- #
-@router.get("/{id}/assignments")
-def get_volunteer_assignments(id: int, db: Session = Depends(get_db)):
-    volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
-    if not volunteer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Volunteer with id {id} not found",
-        )
-    rows = (
-        db.query(VolunteerAssignments)
-        .filter(VolunteerAssignments.volunteer_id == id)
-        .order_by(VolunteerAssignments.assigned_at.desc())
-        .all()
-    )
-    return {"status": "success", "data": rows}
-
-
-# ---------------- RECOMMENDATIONS ---------------- #
-@router.get("/{id}/recommendations")
-def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
-    recommendations = recommend_requests_for_volunteer(id, db)
-    if recommendations is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Volunteer with id {id} not found"
-        )
-
-    return {
-        "status": "success",
-        "data": recommendations
-    }
-
-
 # ---------------- GET ALL ---------------- #
 @router.get("/")
 def get_all_volunteers(db: Session = Depends(get_db)):
@@ -139,7 +105,6 @@ def get_volunteer(id: int, db: Session = Depends(get_db)):
 
     return {
         "status": "success",
-        "token": create_access_token(volunteer.id, "volunteer"),
         "data": volunteer
     }
 
@@ -180,7 +145,17 @@ def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
 
 # ---------------- DELETE ---------------- #
 @router.delete("/{id}")
-def delete_volunteer(id: int, db: Session = Depends(get_db)):
+def delete_volunteer(
+    id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    if user.get("role") == "volunteer" and user.get("sub") != id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own volunteer profile",
+        )
+
     volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
 
     if not volunteer:
@@ -192,6 +167,9 @@ def delete_volunteer(id: int, db: Session = Depends(get_db)):
     db.query(FieldReports).filter(FieldReports.volunteer_id == id).update(
         {FieldReports.volunteer_id: None}, synchronize_session=False
     )
+    db.query(VolunteerAssignments).filter(
+        VolunteerAssignments.volunteer_id == id
+    ).delete(synchronize_session=False)
     db.delete(volunteer)
     db.commit()
 
@@ -200,7 +178,17 @@ def delete_volunteer(id: int, db: Session = Depends(get_db)):
 
 # ---------------- UPDATE ---------------- #
 @router.put("/{id}")
-def update_volunteer(id: int, updated_data: VolunteerUpdate, db: Session = Depends(get_db)):
+def update_volunteer(
+    id: int,
+    updated_data: VolunteerUpdate,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    if user.get("role") == "volunteer" and user.get("sub") != id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update your own volunteer profile",
+        )
 
     volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
 

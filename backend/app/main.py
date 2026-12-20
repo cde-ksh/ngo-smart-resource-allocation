@@ -1,8 +1,10 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from app.utils.events import event_stream
 
+from sqlalchemy import inspect, text
 from app.database import engine, Base
 from app.services.seed import seed_database_if_empty
 
@@ -31,6 +33,24 @@ from app.routes import (
 # =====================================
 
 Base.metadata.create_all(bind=engine)
+
+
+def _ensure_resource_columns():
+    try:
+        inspector = inspect(engine)
+        if "resources" not in inspector.get_table_names():
+            return
+        existing = {col["name"] for col in inspector.get_columns("resources")}
+        with engine.begin() as conn:
+            if "batch_code" not in existing:
+                conn.execute(text("ALTER TABLE resources ADD COLUMN batch_code VARCHAR(100) NULL"))
+            if "expiry_date" not in existing:
+                conn.execute(text("ALTER TABLE resources ADD COLUMN expiry_date DATE NULL"))
+    except Exception as exc:
+        print(f"[schema] Warning ensuring resource columns: {exc}")
+
+
+_ensure_resource_columns()
 seed_database_if_empty()
 
 # =====================================
@@ -46,9 +66,18 @@ app = FastAPI(
 # CORS
 # =====================================
 
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # restrict later
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

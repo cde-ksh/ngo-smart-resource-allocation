@@ -7,6 +7,8 @@ from app.models.requests import Requests
 from app.models.volunteers import Volunteers
 from app.schemas.field_reports import FieldReportCreate
 from app.services.fulfillment import mark_fulfilled
+from app.utils.auth import require_role
+from app.utils.events import broadcast_event
 
 router = APIRouter(
     prefix="/field-reports",
@@ -15,7 +17,11 @@ router = APIRouter(
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def create_field_report(payload: FieldReportCreate, db: Session = Depends(get_db)):
+def create_field_report(
+    payload: FieldReportCreate,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo", "volunteer")),
+):
     req = None
     if payload.request_id is not None:
         req = db.query(Requests).filter(Requests.id == payload.request_id).first()
@@ -45,6 +51,7 @@ def create_field_report(payload: FieldReportCreate, db: Session = Depends(get_db
     if payload.mark_completed and req is not None:
         if not req.is_fulfilled and req.status != "cancelled":
             fulfillment_result = mark_fulfilled(db, req.id)
+    broadcast_event("missions_updated")
 
     return {
         "status": "success",

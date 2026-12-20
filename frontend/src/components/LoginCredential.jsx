@@ -59,7 +59,7 @@ const NGOCredentials = () => {
     } catch {
       setStoredNgo({
         id: 1,
-        organization_name: "ImpactSync Global Relief",
+        organization_name: "Madad Global Relief",
         email: "admin@impactsync.org",
         location: "New Delhi, India",
         status: "Admin Access",

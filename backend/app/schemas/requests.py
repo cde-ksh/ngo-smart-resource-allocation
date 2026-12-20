@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional, Literal
 
 
@@ -10,13 +10,21 @@ class RequestCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     description: str = Field(..., min_length=1)
     urgency: UrgencyLevel = "high"
-    volunteers_required: int = Field(..., ge=1)
+    volunteers_required: Optional[int] = Field(None, ge=1)
     required_skills: str = Field(..., min_length=1, max_length=200)
     district: Optional[str] = None
     state: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     ngo_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def require_count_for_non_urgent(self):
+        if self.urgency in ("low", "medium") and self.volunteers_required is None:
+            raise ValueError(
+                "Number of people required must be specified for low and medium priority missions."
+            )
+        return self
 
 
 class RequestUpdate(BaseModel):

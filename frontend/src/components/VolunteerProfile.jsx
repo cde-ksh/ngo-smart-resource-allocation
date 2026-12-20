@@ -11,6 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getVolunteerById } from "../api/api";
+import VolunteerHeader from "./VolunteerHeader";
 
 const VolunteerProfile = () => {
   const navigate = useNavigate();
@@ -64,24 +65,9 @@ const VolunteerProfile = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] p-6 md:p-10">
-      <div className="max-w-5xl mx-auto">
-        {/* TOP */}
-        <div className="flex justify-between items-center mb-10">
-          <button
-            onClick={() => navigate("/volunteer-dashboard")}
-            className="flex items-center text-sm text-[#1B4332] hover:text-[#122E22] font-semibold transition"
-          >
-            <ArrowLeft size={16} className="mr-2" />
-            Back to Dashboard
-          </button>
-
-          <div className="flex items-center gap-2 bg-[#E3EDE8] px-3 py-1 rounded-full">
-            <div className="h-2 w-2 rounded-full bg-[#1B4332] animate-pulse" />
-            <span className="text-xs text-[#1B4332] font-semibold">System Active</span>
-          </div>
-        </div>
-
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
+      <VolunteerHeader profile={profile} />
+      <div className="max-w-5xl mx-auto p-6 md:p-10">
         <div className="grid lg:grid-cols-12 gap-8">
           {/* LEFT */}
           <div className="lg:col-span-4 space-y-6">

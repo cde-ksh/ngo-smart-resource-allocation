@@ -19,8 +19,19 @@ const parseErrorDetail = async (res, fallbackMessage) => {
   return fallbackMessage;
 };
 
+const getActiveToken = () => {
+  const ngoToken = localStorage.getItem("impactsync_ngo_token");
+  const volToken = localStorage.getItem("impactsync_volunteer_token");
+  const legacyToken = localStorage.getItem("impactsync_token");
+  const path = typeof window !== "undefined" ? window.location.pathname : "";
+  if (path.startsWith("/volunteer") || path === "/field-report") {
+    return volToken || ngoToken || legacyToken;
+  }
+  return ngoToken || volToken || legacyToken;
+};
+
 const requestJson = async (path, options = {}, fallbackError = "Request failed") => {
-  const token = localStorage.getItem("impactsync_token");
+  const token = getActiveToken();
   const headers = {
     ...(options.headers || {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -36,13 +47,27 @@ const requestJson = async (path, options = {}, fallbackError = "Request failed")
   return res.json();
 };
 
-export const setStoredToken = (token) => {
+export const setStoredToken = (token, role = null) => {
+  const key =
+    role === "ngo"
+      ? "impactsync_ngo_token"
+      : role === "volunteer"
+      ? "impactsync_volunteer_token"
+      : "impactsync_token";
   if (token) {
-    localStorage.setItem("impactsync_token", token);
+    localStorage.setItem(key, token);
   } else {
-    localStorage.removeItem("impactsync_token");
+    localStorage.removeItem(key);
   }
 };
+
+export const getStoredNgoToken = () =>
+  localStorage.getItem("impactsync_ngo_token") ||
+  localStorage.getItem("impactsync_token");
+
+export const getStoredVolunteerToken = () =>
+  localStorage.getItem("impactsync_volunteer_token") ||
+  localStorage.getItem("impactsync_token");
 
 export const subscribeToEvents = (onUpdate) => {
   if (typeof EventSource === "undefined") return () => {};
@@ -73,10 +98,10 @@ export const getStoredNgo = () => {
 export const setStoredNgo = (ngo) => {
   if (ngo) {
     localStorage.setItem("impactsync_ngo", JSON.stringify(ngo));
-    if (ngo.token) setStoredToken(ngo.token);
+    if (ngo.token) setStoredToken(ngo.token, "ngo");
   } else {
     localStorage.removeItem("impactsync_ngo");
-    setStoredToken(null);
+    setStoredToken(null, "ngo");
   }
 };
 
@@ -164,7 +189,7 @@ export const createVolunteer = async (data) => {
     },
     "Failed to register volunteer"
   );
-  if (res?.token) setStoredToken(res.token);
+  if (res?.token) setStoredToken(res.token, "volunteer");
   return res;
 };
 
@@ -196,7 +221,7 @@ export const loginVolunteer = async (payload) => {
     },
     "Volunteer login failed"
   );
-  if (res?.token) setStoredToken(res.token);
+  if (res?.token) setStoredToken(res.token, "volunteer");
   return res;
 };
 
@@ -225,6 +250,13 @@ export const assignVolunteer = async (requestId, volunteerId) =>
     `/assign/${requestId}/${volunteerId}`,
     { method: "POST" },
     "Volunteer assignment failed"
+  );
+
+export const getResourceRecommendations = async (resourceId) =>
+  requestJson(
+    `/resources/${resourceId}/recommendations`,
+    {},
+    "Failed to fetch supply recommendations"
   );
 
 export const allocateResource = async (resourceId, requestId, quantity) =>

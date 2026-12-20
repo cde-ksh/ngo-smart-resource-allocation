@@ -27,6 +27,8 @@ def create_requests(
     _user: dict = Depends(require_role("ngo")),
 ):
     data = request.model_dump()
+    if data.get("volunteers_required") is None:
+        data["volunteers_required"] = 5 if data.get("urgency") == "critical" else 3
 
     if data.get("ngo_id") is not None:
         ngo = db.query(NGOs).filter(NGOs.id == data["ngo_id"]).first()

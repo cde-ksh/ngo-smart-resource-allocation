@@ -7,6 +7,7 @@ import {
   getVolunteers,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
+import NGOHeader from "./NGOHeader";
 
 function Volunteer() {
   const navigate = useNavigate();
@@ -119,18 +120,15 @@ function Volunteer() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] p-8">
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
+      <NGOHeader />
+      <div className="max-w-7xl mx-auto p-6 sm:p-8">
       {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate("/ngo-dashboard")}
-            className="text-[#1C1F1E] hover:text-[#1B4332] flex items-center text-sm font-medium transition"
-          >
-            <ArrowLeft size={16} className="mr-1.5" />
-            Dashboard
-          </button>
-          <h2 className="text-3xl font-bold text-[#1C1F1E]">Volunteer Network</h2>
+          <h2 className="text-3xl font-fraunces text-[#123B36]">
+            Volunteer <span className="text-[#800020]">Network</span>
+          </h2>
         </div>
 
         <div className="flex flex-wrap gap-3">
@@ -139,13 +137,13 @@ function Volunteer() {
             placeholder="Search volunteers, skills..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="bg-[#FFFFFF] border border-[#DCD8D0] px-4 py-2 rounded-xl text-sm outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            className="bg-white/85 border border-[#A9CDB8] px-4 py-2 rounded-full text-sm outline-none text-[#123B36] placeholder:text-[#3E615B]/70 focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
           />
 
           <select
             value={filterAvailability}
             onChange={(e) => setFilterAvailability(e.target.value)}
-            className="bg-[#FFFFFF] border border-[#DCD8D0] px-3 py-2 rounded-xl text-sm text-[#1C1F1E] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+            className="bg-white/85 border border-[#A9CDB8] px-4 py-2 rounded-full text-sm text-[#123B36] outline-none focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
           >
             <option value="all">All</option>
             <option value="available">Available</option>
@@ -154,7 +152,7 @@ function Volunteer() {
 
           <button
             onClick={() => navigate("/volunteer-register")}
-            className="bg-[#1B4332] hover:bg-[#122E22] text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition"
+            className="bg-[#123B36] hover:bg-[#3E8E7E] text-white px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
           >
             <UserPlus size={15} />
             Register Volunteer
@@ -328,6 +326,7 @@ function Volunteer() {
           </form>
         </div>
       )}
+      </div>
     </div>
   );
 }

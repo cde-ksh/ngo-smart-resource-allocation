@@ -30,7 +30,12 @@ const DisastersPage = lazy(() =>
   import("./components/PublicPages").then((m) => ({ default: m.DisastersPage }))
 );
 import { ToastProvider } from "./components/ToastProvider";
-import { getStoredNgo, getStoredVolunteer } from "./api/api";
+import {
+  getStoredNgo,
+  getStoredNgoToken,
+  getStoredVolunteer,
+  getStoredVolunteerToken,
+} from "./api/api";
 
 /*
 ========================================
@@ -41,15 +46,20 @@ SESSION ROUTE GUARD
 function PrivateRoute({ children, role = "any" }) {
   const ngo = getStoredNgo();
   const volunteer = getStoredVolunteer();
-  const token = localStorage.getItem("impactsync_token");
+  const ngoToken = getStoredNgoToken();
+  const volunteerToken = getStoredVolunteerToken();
 
-  if (role === "ngo" && (!ngo || !token)) {
+  if (role === "ngo" && (!ngo || !ngoToken)) {
     return <Navigate to="/ngo-login" replace />;
   }
-  if (role === "volunteer" && (!volunteer || !token)) {
+  if (role === "volunteer" && (!volunteer || !volunteerToken)) {
     return <Navigate to="/volunteer-login" replace />;
   }
-  if (role === "any" && ((!ngo && !volunteer) || !token)) {
+  if (
+    role === "any" &&
+    !(ngo && ngoToken) &&
+    !(volunteer && volunteerToken)
+  ) {
     return <Navigate to="/" replace />;
   }
 

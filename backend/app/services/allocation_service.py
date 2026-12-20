@@ -150,7 +150,7 @@ def calculate_volunteer_score(
 
     matched_skills = count_matched_skills(req_skills, volunteer_skills)
 
-    if matched_skills == 0:
+    if matched_skills == 0 and getattr(request, "urgency", "medium") not in ("high", "critical"):
         return None
 
     score += matched_skills * WEIGHTS["skill"]

@@ -2,10 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import L from "leaflet";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  MapPin,
+  Search,
+} from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { MapRecenter } from "../utils/leafletSetup";
 import {
   assignVolunteer,
+  getNgos,
   getRequests,
   getStoredVolunteer,
   getVolunteerById,
@@ -17,6 +25,7 @@ import {
   updateVolunteer,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
+import VolunteerHeader from "./VolunteerHeader";
 
 const redPinIcon = L.divIcon({
   className: "custom-red-pin",
@@ -54,9 +63,11 @@ function VolunteerDashboard() {
   });
 
   const [ngos, setNgos] = useState([]);
+  const [ngoDirectory, setNgoDirectory] = useState([]);
   const [allMissions, setAllMissions] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [search, setSearch] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [noProfileYet, setNoProfileYet] = useState(false);
 
   const loadedIdRef = useRef(null);
@@ -181,6 +192,59 @@ function VolunteerDashboard() {
     };
   }, [search, noProfileYet, volunteerId, refreshRecommendations]);
 
+  useEffect(() => {
+    let active = true;
+    getNgos()
+      .then((data) => {
+        if (!active) return;
+        setNgoDirectory(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const searchSuggestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+
+    const missionHits = allMissions
+      .filter(
+        (m) =>
+          m.title?.toLowerCase().includes(q) ||
+          m.required_skills?.toLowerCase().includes(q) ||
+          m.district?.toLowerCase().includes(q) ||
+          m.state?.toLowerCase().includes(q)
+      )
+      .slice(0, 5)
+      .map((m) => ({
+        key: `mission-${m.id}`,
+        type: "emergency",
+        id: m.id,
+        label: m.title,
+        sub: [m.district, m.state].filter(Boolean).join(", ") || m.required_skills,
+        urgency: m.urgency,
+      }));
+
+    const ngoHits = ngoDirectory
+      .filter(
+        (n) =>
+          n.organization_name?.toLowerCase().includes(q) ||
+          n.location?.toLowerCase().includes(q)
+      )
+      .slice(0, 4)
+      .map((n) => ({
+        key: `ngo-${n.id}`,
+        type: "ngo",
+        id: n.id,
+        label: n.organization_name,
+        sub: n.location || "Registered NGO",
+      }));
+
+    return [...missionHits, ...ngoHits];
+  }, [search, allMissions, ngoDirectory]);
+
   const stats = useMemo(
     () => ({
       ngos: allMissions.length,
@@ -271,96 +335,75 @@ function VolunteerDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] p-6 space-y-8">
-      {/* HEADER */}
-      <div className="flex justify-between items-center flex-wrap gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-[#1C1F1E]">Volunteer Dashboard</h1>
-          <p className="text-[#5C6360] mt-1">
-            Welcome back, {profile.name || "Volunteer"}
-          </p>
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36] relative">
+      <VolunteerHeader
+        profile={profile}
+        onToggleAvailability={handleToggleAvailability}
+        noProfileYet={noProfileYet}
+      />
+
+      <div className="relative z-10 max-w-7xl mx-auto p-6 space-y-6">
+        {/* WELCOME BANNER */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+          <div>
+            <p className="text-sm sm:text-base text-[#3E615B]">
+              Welcome back, {profile.name || "Volunteer"} — live disaster requests and requirements.
+            </p>
+          </div>
         </div>
 
-        {/* QUICK ACTION BUTTONS */}
-        <div className="flex flex-wrap gap-3">
-          {noProfileYet ? (
-            <button
-              onClick={() => navigate("/volunteer-register")}
-              className="bg-[#1B4332] hover:bg-[#122E22] text-white px-5 py-2 rounded-xl font-semibold transition"
-            >
-              Register Profile
-            </button>
-          ) : (
-            <button
-              onClick={() => navigate(`/volunteer-profile/${volunteerId}`)}
-              className="bg-[#1B4332] hover:bg-[#122E22] text-white px-5 py-2 rounded-xl font-semibold transition"
-            >
-              My Profile
-            </button>
-          )}
+        {/* TOP STATS */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)] flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#3E615B]">
+                Total Missions
+              </p>
+              <h2 className="text-3xl font-fraunces font-bold text-[#123B36] mt-1">
+                {stats.ngos}
+              </h2>
+            </div>
+            <div className="h-11 w-11 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] flex items-center justify-center text-[#123B36]">
+              <Activity size={20} />
+            </div>
+          </div>
 
-          <button
-            onClick={() => navigate("/field-report")}
-            className="bg-[#FFFFFF] hover:bg-[#EFECE6] border border-[#DCD8D0] text-[#1C1F1E] px-5 py-2 rounded-xl font-semibold transition"
-          >
-            Field Report
-          </button>
+          <div className="bg-gradient-to-br from-red-50/95 to-white/90 backdrop-blur-xs border border-red-300 border-l-4 border-l-red-600 p-5 rounded-2xl shadow-[0_8px_24px_rgba(185,28,28,0.12)] flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-red-700">
+                High Priority
+              </p>
+              <h2 className="text-3xl font-fraunces font-bold text-red-600 mt-1">
+                {stats.emergencies}
+              </h2>
+            </div>
+            <div className="h-11 w-11 rounded-full bg-red-100 border border-red-200 flex items-center justify-center text-red-600">
+              <AlertTriangle size={20} />
+            </div>
+          </div>
 
-          <button
-            onClick={() => navigate("/impact-map")}
-            className="bg-[#FFFFFF] hover:bg-[#EFECE6] border border-[#DCD8D0] text-[#1C1F1E] px-5 py-2 rounded-xl font-semibold transition"
-          >
-            Impact Map
-          </button>
-
-          <button
-            onClick={handleToggleAvailability}
-            className={`border px-5 py-2 rounded-xl font-semibold transition ${
-              profile.availability
-                ? "bg-[#E3EDE8] border-[#DCD8D0] text-[#1B4332]"
-                : "bg-[#D96B43]/15 border-[#D96B43]/30 text-[#D96B43]"
-            }`}
-          >
-            {profile.availability ? "Status: Available" : "Status: Busy"}
-          </button>
-
-          <button
-            onClick={() => {
-              setStoredVolunteer(null);
-              navigate("/");
-            }}
-            className="bg-[#FFFFFF] hover:bg-[#EFECE6] border border-[#DCD8D0] px-4 py-2 rounded-xl text-sm text-[#B84A39] font-semibold transition"
-          >
-            Exit
-          </button>
+          <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)] flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#3E8E7E]">
+                Active Missions
+              </p>
+              <h2 className="text-3xl font-fraunces font-bold text-[#123B36] mt-1">
+                {stats.requirements}
+              </h2>
+            </div>
+            <div className="h-11 w-11 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] flex items-center justify-center text-[#3E8E7E]">
+              <CheckCircle2 size={20} />
+            </div>
+          </div>
         </div>
-      </div>
-
-      {/* TOP STATS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-6 rounded-2xl shadow-sm">
-          <p className="text-sm text-[#5C6360]">Total Missions</p>
-          <h2 className="text-2xl font-bold text-[#1C1F1E]">{stats.ngos}</h2>
-        </div>
-
-        <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-6 rounded-2xl shadow-sm">
-          <p className="text-sm text-[#5C6360]">High Priority</p>
-          <h2 className="text-2xl font-bold text-[#D96B43]">{stats.emergencies}</h2>
-        </div>
-
-        <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-6 rounded-2xl shadow-sm">
-          <p className="text-sm text-[#5C6360]">Active Missions</p>
-          <h2 className="text-2xl font-bold text-[#1B4332]">{stats.requirements}</h2>
-        </div>
-      </div>
 
       {/* MAIN GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* LEFT SIDE */}
         <div className="space-y-6">
           {/* MAP */}
-          <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl shadow-sm">
-            <p className="mb-2 font-bold text-[#1C1F1E]">Your Location & Missions</p>
+          <div className="bg-white/85 backdrop-blur-xs border border-[#A9CDB8]/80 p-4 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+            <p className="mb-2 font-fraunces text-lg text-[#123B36]">Your Location & Missions</p>
 
             <MapContainer
               center={[location.lat, location.lng]}
@@ -401,73 +444,22 @@ function VolunteerDashboard() {
             </MapContainer>
           </div>
 
-          {/* PROFILE UPDATE */}
-          <div className="bg-[#FFFFFF] border border-[#DCD8D0] p-4 rounded-2xl space-y-3 shadow-sm">
-            <p className="font-bold text-[#1C1F1E]">Your Profile</p>
-
-            <input
-              value={profile.skills || ""}
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] p-2.5 rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              placeholder="Skills"
-              onChange={(e) =>
-                setProfile({ ...profile, skills: e.target.value })
-              }
-            />
-
-            <input
-              value={profile.role || ""}
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] p-2.5 rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              placeholder="Role"
-              onChange={(e) =>
-                setProfile({ ...profile, role: e.target.value })
-              }
-            />
-
-            <input
-              value={profile.district || ""}
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] p-2.5 rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              placeholder="District"
-              onChange={(e) =>
-                setProfile({ ...profile, district: e.target.value })
-              }
-            />
-
-            <select
-              value={profile.transport || "bike"}
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] p-2.5 rounded-xl outline-none text-[#1C1F1E] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              onChange={(e) =>
-                setProfile({ ...profile, transport: e.target.value })
-              }
-            >
-              <option value="bike">Bike</option>
-              <option value="car">Car</option>
-              <option value="van">Van / Truck</option>
-              <option value="none">Public / Foot</option>
-            </select>
-
-            <button
-              onClick={handleProfileUpdate}
-              className="bg-[#1B4332] hover:bg-[#122E22] text-white w-full py-2.5 rounded-xl font-semibold transition"
-            >
-              Update Profile
-            </button>
-          </div>
         </div>
 
         {/* RIGHT SIDE */}
         <div className="lg:col-span-2 space-y-6">
           {!noProfileYet && recommendations.length > 0 && (
-            <div className="bg-[#EFECE6]/70 border border-[#DCD8D0] rounded-2xl p-5 space-y-4">
+            <div className="bg-white/65 backdrop-blur-xs border border-[#A9CDB8]/80 rounded-2xl p-5 space-y-4 shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-bold text-[#1C1F1E]">
+                  <h2 className="text-xl font-fraunces text-[#123B36] flex items-center gap-2">
                     Recommended Disaster Locations
                   </h2>
-                  <p className="text-xs text-[#5C6360]">
+                  <p className="text-xs text-[#3E615B]">
                     Ranked by your skills, location, distance, and experience
                   </p>
                 </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#1B4332]/10 text-[#1B4332]">
+                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#123B36] text-white">
                   Top {Math.min(recommendations.length, 4)} Matches
                 </span>
               </div>
@@ -475,31 +467,66 @@ function VolunteerDashboard() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {recommendations.slice(0, 4).map((rec) => {
                   const isJoined = profile.assigned_request_id === rec.id;
+                  const isCritical = rec.urgency === "critical";
+                  const isHigh = rec.urgency === "high";
+                  const isPriority = isCritical || isHigh;
                   return (
                     <div
                       key={`rec-${rec.id}`}
-                      className="bg-[#FFFFFF] border border-[#1B4332]/30 p-4 rounded-xl flex flex-col justify-between shadow-sm"
+                      className={`p-4 rounded-xl flex flex-col justify-between shadow-sm transition hover:shadow-md border ${
+                        isCritical
+                          ? "bg-gradient-to-br from-red-50 via-white to-white border-red-300 border-l-4 border-l-red-600"
+                          : isHigh
+                          ? "bg-gradient-to-br from-red-50/70 via-white to-white border-red-200 border-l-4 border-l-red-500"
+                          : "bg-[#FFFFFF] border-[#1B4332]/25"
+                      }`}
                     >
                       <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-bold text-[#1C1F1E]">{rec.title}</p>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#1B4332]/10 text-[#1B4332]">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-[#1C1F1E] leading-snug">
+                            {rec.title}
+                          </p>
+                          <span
+                            className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                              isPriority
+                                ? "bg-red-100 text-red-700"
+                                : "bg-[#1B4332]/10 text-[#1B4332]"
+                            }`}
+                          >
                             Score {rec.recommendation_score}
                           </span>
                         </div>
-                        <p className="text-xs text-[#5C6360] mt-1">
-                          Need: {rec.required_skills}
+
+                        {isPriority && (
+                          <div className="mt-1.5 inline-flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-red-600 text-white shadow-sm">
+                            {isCritical && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                            )}
+                            {rec.urgency} priority
+                          </div>
+                        )}
+
+                        <p className="text-xs text-[#5C6360] mt-2">
+                          <span className="font-semibold text-[#1C1F1E]">Need:</span>{" "}
+                          {rec.required_skills}
                         </p>
                         {(rec.district || rec.state) && (
-                          <p className="text-xs text-[#5C6360] mt-0.5">
-                            Location:{" "}
+                          <p className="text-xs text-[#5C6360] mt-1 flex items-center gap-1">
+                            <MapPin
+                              size={12}
+                              className={isPriority ? "text-red-500" : "text-[#1B4332]"}
+                            />
                             {[rec.district, rec.state].filter(Boolean).join(", ")}
                             {typeof rec.distance_km === "number"
                               ? ` (${rec.distance_km} km)`
                               : ""}
                           </p>
                         )}
-                        <p className="text-xs text-[#1B4332] mt-2 font-medium">
+                        <p
+                          className={`text-xs mt-2 font-medium ${
+                            isPriority ? "text-red-700" : "text-[#1B4332]"
+                          }`}
+                        >
                           {rec.reason}
                         </p>
                       </div>
@@ -508,9 +535,11 @@ function VolunteerDashboard() {
                         type="button"
                         disabled={isJoined}
                         onClick={() => handleAssign(rec.id)}
-                        className={`mt-3 w-full py-2 rounded-lg text-sm font-semibold transition ${
+                        className={`mt-3 w-full py-2 rounded-lg text-sm font-semibold transition shadow-sm ${
                           isJoined
                             ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed"
+                            : isPriority
+                            ? "bg-red-600 hover:bg-red-700 text-white"
                             : "bg-[#1B4332] text-white hover:bg-[#143326]"
                         }`}
                       >
@@ -523,14 +552,85 @@ function VolunteerDashboard() {
             </div>
           )}
 
-          <input
-            className="w-full bg-[#FFFFFF] border border-[#DCD8D0] p-3 rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-            placeholder="Search NGOs or emergencies..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="relative z-20">
+            <Search
+              size={16}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#3E615B] z-10"
+            />
+            <input
+              className="w-full bg-white/85 backdrop-blur-xs border border-[#A9CDB8] pl-11 pr-4 py-3 rounded-full outline-none text-[#123B36] placeholder:text-[#3E615B]/70 focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15 shadow-[0_6px_18px_rgba(18,59,54,0.06)]"
+              placeholder="Search NGOs or emergencies..."
+              value={search}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setShowSuggestions(false);
+              }}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setShowSuggestions(true);
+              }}
+            />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {showSuggestions && search.trim() && (
+              <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.14)] overflow-hidden">
+                {searchSuggestions.length === 0 ? (
+                  <p className="px-4 py-3 text-xs text-[#3E615B]">
+                    No matching NGOs or emergencies in the database.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[#E4EEEA] max-h-72 overflow-y-auto">
+                    {searchSuggestions.map((item) => {
+                      const isPriority =
+                        item.type === "emergency" &&
+                        (item.urgency === "critical" || item.urgency === "high");
+                      return (
+                        <li key={item.key}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setShowSuggestions(false);
+                              if (item.type === "ngo") {
+                                navigate(`/ngo-profile/${item.id}`);
+                              } else {
+                                setSearch(item.label);
+                              }
+                            }}
+                            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#E4EEEA]/70 transition cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#123B36] truncate">
+                                {item.label}
+                              </p>
+                              {item.sub && (
+                                <p className="text-xs text-[#3E615B] truncate">
+                                  {item.sub}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`shrink-0 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                                item.type === "ngo"
+                                  ? "bg-[#E4EEEA] text-[#123B36]"
+                                  : isPriority
+                                  ? "bg-red-600 text-white"
+                                  : "bg-[#A9CDB8]/40 text-[#123B36]"
+                              }`}
+                            >
+                              {item.type === "ngo" ? "NGO" : item.urgency}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-h-[220px] content-start">
             {ngos.length === 0 ? (
               <div className="md:col-span-2 bg-[#EFECE6] border border-[#DCD8D0] rounded-2xl p-6 text-[#5C6360]">
                 No matching NGOs or requests found.
@@ -540,35 +640,53 @@ function VolunteerDashboard() {
                 const isJoined = profile.assigned_request_id === ngo.id;
                 const isClosed =
                   ngo.status === "completed" || ngo.status === "cancelled";
+                const isCritical = ngo.urgency === "critical" && !isClosed;
+                const isHigh = ngo.urgency === "high" && !isClosed;
+                const isPriority = isCritical || isHigh;
 
                 return (
                   <div
                     key={ngo.id}
-                    className="bg-[#FFFFFF] border border-[#DCD8D0] p-5 rounded-2xl flex flex-col justify-between shadow-sm"
+                    className={`p-5 rounded-2xl flex flex-col justify-between shadow-sm transition hover:shadow-md border ${
+                      isCritical
+                        ? "bg-gradient-to-br from-red-50 via-white to-white border-red-300 border-l-4 border-l-red-600"
+                        : isHigh
+                        ? "bg-gradient-to-br from-red-50/60 via-white to-white border-red-200 border-l-4 border-l-red-500"
+                        : "bg-[#FFFFFF] border-[#DCD8D0]"
+                    }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-bold text-lg text-[#1C1F1E]">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-bold text-lg text-[#1C1F1E] leading-snug">
                           {ngo.title || ngo.name}
                         </p>
                         <span
-                          className={`text-[10px] uppercase font-bold px-2.5 py-0.5 rounded ${
-                            ngo.urgency === "critical" || ngo.urgency === "high"
-                              ? "bg-[#D96B43]/15 text-[#D96B43]"
+                          className={`shrink-0 inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-full ${
+                            isCritical
+                              ? "bg-red-600 text-white shadow-sm"
+                              : isHigh
+                              ? "bg-red-500 text-white shadow-sm"
                               : "bg-[#EFECE6] text-[#5C6360]"
                           }`}
                         >
+                          {isCritical && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                          )}
                           {ngo.urgency}
                         </span>
                       </div>
 
                       <p className="text-sm text-[#5C6360] mt-2">
-                        Need: {ngo.required_skills}
+                        <span className="font-semibold text-[#1C1F1E]">Need:</span>{" "}
+                        {ngo.required_skills}
                       </p>
 
                       {(ngo.district || ngo.state) && (
-                        <p className="text-xs text-[#5C6360] mt-1">
-                          Location:{" "}
+                        <p className="text-xs text-[#5C6360] mt-1.5 flex items-center gap-1">
+                          <MapPin
+                            size={12}
+                            className={isPriority ? "text-red-500" : "text-[#1B4332]"}
+                          />
                           {[ngo.district, ngo.state].filter(Boolean).join(", ")}
                         </p>
                       )}
@@ -577,11 +695,13 @@ function VolunteerDashboard() {
                     <button
                       onClick={() => handleAssign(ngo.id)}
                       disabled={isJoined || isClosed}
-                      className={`mt-4 px-4 py-2 rounded-xl text-sm font-semibold transition ${
+                      className={`mt-4 px-4 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm ${
                         isJoined
-                          ? "bg-[#E3EDE8] text-[#1B4332] cursor-default"
+                          ? "bg-[#E3EDE8] text-[#1B4332] cursor-default shadow-none"
                           : isClosed
-                          ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed"
+                          ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed shadow-none"
+                          : isPriority
+                          ? "bg-red-600 hover:bg-red-700 text-white"
                           : "bg-[#1B4332] hover:bg-[#122E22] text-white"
                       }`}
                     >
@@ -597,6 +717,7 @@ function VolunteerDashboard() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

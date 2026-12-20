@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion as Motion } from "framer-motion";
 import { ArrowLeft, Send, CheckCircle } from "lucide-react";
 import ImpactVerification from "./ImpactVerification";
+import VolunteerHeader from "./VolunteerHeader";
 import {
   createFieldReport,
   getRequests,
@@ -83,14 +84,9 @@ const FieldReport = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] p-6">
-      <div className="max-w-lg mx-auto">
-        <button
-          onClick={() => navigate("/volunteer-dashboard")}
-          className="flex items-center text-[#5C6360] hover:text-[#1C1F1E] mb-8 font-medium"
-        >
-          <ArrowLeft size={18} className="mr-2" /> Back to Dashboard
-        </button>
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
+      <VolunteerHeader />
+      <div className="max-w-lg mx-auto p-6">
 
         <Motion.div
           initial={{ opacity: 0, y: 20 }}

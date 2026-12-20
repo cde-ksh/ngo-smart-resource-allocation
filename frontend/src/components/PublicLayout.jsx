@@ -22,13 +22,11 @@ export function RoleModal({ mode, onClose }) {
   const handleRoleAction = (role) => {
     onClose();
     if (role === "ngo") {
-      navigate(getStoredNgo() ? "/ngo-dashboard" : "/ngo-login");
+      navigate("/ngo-login");
       return;
     }
     if (mode === "signup" || mode === "campaign") {
       navigate("/volunteer-register");
-    } else if (getStoredVolunteer()) {
-      navigate("/volunteer-dashboard");
     } else {
       navigate("/volunteer-login");
     }

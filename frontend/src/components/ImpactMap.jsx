@@ -4,7 +4,9 @@ import { MapContainer, TileLayer, Marker, Popup, Circle } from "react-leaflet";
 import { motion as Motion } from "framer-motion";
 import { Crosshair, AlertTriangle, ShieldCheck, ArrowLeft, Users } from "lucide-react";
 import "leaflet/dist/leaflet.css";
-import { getRequests, getVolunteers } from "../api/api";
+import { getRequests, getStoredNgo, getStoredVolunteer, getVolunteers } from "../api/api";
+import VolunteerHeader from "./VolunteerHeader";
+import NGOHeader from "./NGOHeader";
 import { MapRecenter } from "../utils/leafletSetup";
 
 const ImpactMap = () => {
@@ -74,10 +76,16 @@ const ImpactMap = () => {
       ? [geocodedVolunteers[0].latitude, geocodedVolunteers[0].longitude]
       : [28.6139, 77.209];
 
+  const showNgoNav = Boolean(getStoredNgo());
+  const showVolunteerNav = Boolean(getStoredVolunteer() && !showNgoNav);
+
   return (
-    <div className="h-screen w-full bg-[#F8F7F4] relative overflow-hidden">
+    <div className="h-screen w-full flex flex-col bg-[#E4EEEA] overflow-hidden">
+      {showNgoNav && <NGOHeader />}
+      {showVolunteerNav && <VolunteerHeader />}
+      <div className="relative flex-1 w-full overflow-hidden">
       {/* MAP CONTROLS */}
-      <div className="absolute top-8 left-8 z-[1000] w-72 pointer-events-none">
+      <div className="absolute top-6 left-6 z-[1000] w-72 pointer-events-none">
         <Motion.div
           initial={{ x: -20, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
@@ -237,6 +245,7 @@ const ImpactMap = () => {
             );
           })}
       </MapContainer>
+      </div>
     </div>
   );
 };
