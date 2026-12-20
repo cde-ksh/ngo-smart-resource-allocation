@@ -1,535 +1,176 @@
-# 🌍 NGO Smart Resource Allocation
+# Madad — NGO Smart Resource Allocation
 
-> **An intelligent platform for helping NGOs coordinate and allocate resources efficiently during disasters and emergencies.**
+> **A centralized, human-in-the-loop disaster-relief platform for coordinating NGOs, volunteers, and essential relief supplies during emergencies.**
 
 [![GitHub](https://img.shields.io/badge/GitHub-Repository-black?logo=github)](https://github.com/cde-ksh/ngo-smart-resource-allocation)
-[![Frontend](https://img.shields.io/badge/Frontend-React-blue?logo=react)](#)
-[![Backend](https://img.shields.io/badge/Backend-Python-green?logo=python)](#)
+[![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20Vite-123B36?logo=react)](#tech-stack)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI-3E8E7E?logo=fastapi)](#tech-stack)
+[![Database](https://img.shields.io/badge/Database-MySQL%20%2F%20SQLite-800020?logo=mysql)](#database-configuration)
 
 ---
 
-## 📌 Overview
+## Overview
 
-NGOs and relief organizations often face a major challenge during disasters and emergencies: **limited resources must be allocated quickly to areas where they are needed most**.
+During disasters and emergencies, NGOs operate under tight time and resource constraints. **Madad** centralizes disaster requests, volunteer coordination, field verification, and physical relief supply inventory into one real-time platform.
 
-Information about people, locations, requirements, available resources, and ongoing relief activities can become fragmented across different sources. This makes it difficult for organizations to determine:
-
-* Where resources are needed most
-* Which resources should be prioritized
-* How available resources should be distributed
-* Which areas require immediate attention
-* How to coordinate relief operations efficiently
-
-**NGO Smart Resource Allocation** is designed to address this problem by providing a centralized platform for managing resource-allocation workflows during emergency situations.
-
-The system combines a web-based frontend with a backend service to provide a foundation for intelligent, data-driven resource allocation.
+Instead of blind automation, **all allocation actions are human-in-the-loop**: weighted scoring algorithms rank the best volunteers and most-needed missions, and NGO officials explicitly approve every assignment and supply dispatch.
 
 ---
 
-## 🎯 Problem Statement
+## Key Features
 
-During disasters and emergencies, NGOs frequently operate under time and resource constraints.
+### NGO Operations Hub (`/ngo-dashboard`)
+- **Mission Management (CRUD):** Create, search, update, fulfill, and delete disaster requests.
+  - Requests are automatically prioritized by urgency (`critical` → `high` → `medium` → `low`) and then recency.
+  - Number of people required is optional for `high` and `critical` missions (defaults to `3` and `5` respectively) and mandatory for `low` and `medium`.
+- **Human-in-the-Loop Volunteer Allocation:**
+  - **Allocate / Auto-Allocate** previews the top weighted-score candidates and requests confirmation before assigning.
+  - **Willing Volunteers** lets NGO officials directly assign any available volunteer, even on high-priority missions without strict skill cutoffs.
+- **Relief Supply Inventory & Dispatch:**
+  - Track `food` (`quantity`), `medicines` (`kits`), `clothing` (`people`), `shelter` (`people`), and `essentials` (`units`).
+  - Optional **batch codes** and **expiry dates** with visual `Expired` / `Exp. Soon` (30-day) badges and server-side blocking of expired stock dispatches.
+  - Two score-based dispatch flows:
+    - **Dispatch:** Lists all open missions sorted by requirement and keyword match score for manual selection and quantity entry.
+    - **Quick Dispatch:** Highlights the top 3 most-needed missions (`Most Needed` badge on #1) and asks for confirmation before deducting stock.
+  - Negation-aware keyword matching (e.g., `"food not required"` or `"without water"` will not falsely match).
+  - Row-level database locking (`SELECT ... FOR UPDATE`) to prevent race conditions during concurrent dispatches.
+- **Per-Request Supply-Demand Tracking:** `request_supply_needs` tracks `quantity_needed` vs `quantity_fulfilled` per request and category, boosting unfulfilled missions (`+40`) in dispatch scoring.
+- **Action Proof Gallery:** Displays verified field reports submitted by volunteers.
 
-Traditional resource-allocation workflows can lead to:
+### Volunteer Hub (`/volunteer-dashboard`)
+- **Smart Disaster Recommendations:** Ranked list of open disaster locations based on:
+  1. Skills (highest priority, with synonym matching such as `first aid` ↔ `medical`)
+  2. Location (district / state match)
+  3. Distance (Haversine km)
+  4. Experience (`completed_tasks`, lowest priority)
+- **Live Autocomplete Search:** Floating suggestions dropdown for both emergencies (by title, skills, district, state) and registered NGOs.
+- **Multi-Assignment Tracking:** Tracks up to `MAX_TASKS = 3` concurrent active missions per volunteer via `volunteer_assignments`.
+- **Live Map Visualization:** Interactive Leaflet map with red SVG location pointers for `high` and `critical` priority missions.
+- **Field Reports & Profile:** Submit verified impact reports and manage availability status (`Available` / `Busy`).
 
-* Fragmented information
-* Manual decision-making
-* Uneven distribution of resources
-* Delayed response to high-priority areas
-* Difficulty tracking available resources
-* Poor coordination between different relief activities
-
-A centralized and intelligent system can help organizations make allocation decisions based on available information rather than relying entirely on manual coordination.
-
----
-
-## 💡 Proposed Solution
-
-The platform provides a centralized environment where NGO-related resource information can be processed and used to support allocation decisions.
-
-### Core workflow
-
-```text
-                    ┌─────────────────────┐
-                    │   Resource / Need   │
-                    │       Data          │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │      Backend        │
-                    │  Data Processing &  │
-                    │ Allocation Logic    │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Allocation /      │
-                    │   Decision Support  │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │      Frontend       │
-                    │  NGO Dashboard /    │
-                    │    Interface        │
-                    └─────────────────────┘
-```
+### Real-Time Sync & Security
+- **Concurrent Dashboards:** Server-Sent Events (`GET /events`) broadcast `missions_updated` on mission, assignment, fulfillment, field report, and supply changes, backed by 5-second fallback polling and window-focus sync.
+- **Consistent Mission Counts:** Both NGO and Volunteer dashboards compute `Total Missions`, `High Priority`, and `Active Missions` from the same unfiltered `/requests/` dataset.
+- **Role-Based Authentication:** Signed HMAC-SHA256 bearer tokens with separate browser storage keys (`impactsync_ngo_token` and `impactsync_volunteer_token`), `require_role` guards on protected routes, IDOR ownership checks on volunteer profile updates/deletes, and configurable `CORS_ORIGINS`.
 
 ---
 
-## ✨ Key Objectives
+## Tech Stack
 
-### 1. Centralized Resource Management
-
-Maintain resource-related information in a centralized system instead of relying on disconnected sources.
-
-### 2. Need-Based Allocation
-
-Support allocation decisions based on the requirements of affected areas and communities.
-
-### 3. Faster Decision Making
-
-Reduce the amount of manual coordination required when deciding where resources should be directed.
-
-### 4. Emergency Prioritization
-
-Enable organizations to focus their available resources on areas with greater urgency.
-
-### 5. Scalable Architecture
-
-Separate the frontend and backend so that the system can be extended with additional services, models, and data sources.
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 19, Vite 8, Tailwind CSS 4, React Router (lazy route code splitting), Framer Motion, Leaflet / React-Leaflet, Lucide Icons |
+| **Backend** | Python 3.13, FastAPI, SQLAlchemy 2, Pydantic v2, Uvicorn |
+| **Database** | MySQL (`PyMySQL` + `cryptography`) with automatic SQLite WAL-mode fallback |
+| **Real-Time Sync** | Server-Sent Events (SSE) + polling |
+| **Auth** | PBKDF2-SHA256 password hashing (NGOs), HMAC-SHA256 signed bearer tokens |
 
 ---
 
-## 🏗️ Project Structure
+## Project Structure
 
 ```text
 ngo-smart-resource-allocation/
-│
 ├── backend/
-│   └── # Backend application and server-side logic
-│
+│   ├── app/
+│   │   ├── main.py              # FastAPI app, CORS, SSE /events, startup schema checks
+│   │   ├── database.py          # MySQL / SQLite SQLAlchemy engine
+│   │   ├── models/              # NGOs, Volunteers, Requests, FieldReports, Resources, VolunteerAssignments, RequestSupplyNeeds
+│   │   ├── schemas/             # Pydantic validation schemas
+│   │   ├── routes/              # REST API routers
+│   │   ├── services/            # Weighted allocation, recommendations, assignment, fulfillment, seed data
+│   │   └── utils/               # auth.py (tokens & RBAC), events.py (SSE), geocode.py
+│   └── requirements.txt
 ├── frontend/
-│   └── # Frontend application and user interface
-│
-├── app/
-│   └── # Application-related modules
-│
-├── package.json
-├── package-lock.json
+│   ├── src/
+│   │   ├── App.jsx              # Lazy-loaded routes & role-aware PrivateRoute
+│   │   ├── api/api.jsx          # API client, separated role tokens, SSE subscriber
+│   │   ├── components/          # Madad-themed dashboards, shared NGOHeader & VolunteerHeader, ImpactMap, FieldReport, etc.
+│   │   └── utils/               # Leaflet setup, toast context
+│   └── package.json
 └── README.md
 ```
 
-> The exact implementation details may evolve as the project develops.
-
 ---
 
-## 🧩 System Architecture
+## Setup & Running Locally
 
-The project follows a separated frontend/backend architecture.
+### 1. Database Configuration (MySQL)
 
-### Frontend
+Create a database named `ngo_allocation` in MySQL (e.g., via MySQL Workbench or CLI):
 
-The frontend provides the user-facing interface through which NGO personnel can interact with the resource-allocation system.
-
-Typical responsibilities include:
-
-* Displaying resource information
-* Displaying allocation information
-* Collecting user input
-* Presenting decision-support information
-* Providing an interface for NGO operations
-
-### Backend
-
-The backend handles server-side processing and provides the logic required by the frontend.
-
-Responsibilities include:
-
-* Processing incoming requests
-* Managing application data
-* Performing resource-allocation operations
-* Connecting application components
-* Exposing backend functionality to the frontend
-
----
-
-## 🔄 Resource Allocation Workflow
-
-A typical workflow can be represented as:
-
-```text
-1. Collect Information
-          ↓
-2. Identify Community Needs
-          ↓
-3. Identify Available Resources
-          ↓
-4. Determine Priority
-          ↓
-5. Generate Allocation
-          ↓
-6. NGO Reviews Allocation
-          ↓
-7. Resources Are Distributed
-          ↓
-8. Update Resource Status
+```sql
+CREATE DATABASE ngo_allocation;
 ```
 
-This architecture can later be extended with optimization algorithms, machine-learning models, geospatial analysis, and real-time data sources.
-
----
-
-## 🛠️ Technology Stack
-
-The repository currently contains separate frontend and backend applications.
-
-| Layer              | Technology                   |
-| ------------------ | ---------------------------- |
-| Frontend           | React / JavaScript ecosystem |
-| Backend            | Python                       |
-| Package Management | npm                          |
-| Version Control    | Git / GitHub                 |
-| Deployment         | Web deployment supported     |
-
-The exact dependencies and implementation details are maintained in the respective `frontend`, `backend`, and package configuration files.
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-Make sure the following are installed:
-
-* **Git**
-* **Node.js**
-* **npm**
-* **Python 3.x**
-
-Check your installations:
-
-```bash
-git --version
-node --version
-npm --version
-python3 --version
-```
-
----
-
-## 📥 Clone the Repository
-
-```bash
-git clone https://github.com/cde-ksh/ngo-smart-resource-allocation.git
-
-cd ngo-smart-resource-allocation
-```
-
----
-
-## 🖥️ Frontend Setup
-
-Navigate to the frontend directory:
-
-```bash
-cd frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-The terminal will display the local development URL.
-
----
-
-## ⚙️ Backend Setup
-
-Open another terminal and navigate to the backend:
-
-```bash
-cd backend
-```
-
-Create a virtual environment:
-
-### macOS / Linux
-
-```bash
-python3 -m venv venv
-
-source venv/bin/activate
-```
-
-### Windows
-
-```bash
-python -m venv venv
-
-venv\Scripts\activate
-```
-
-Install backend dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Start the backend using the project's configured entry point.
-
-> The exact command may depend on the backend entry file and configuration present in the repository.
-
----
-
-## 🔐 Environment Variables
-
-If the project requires environment variables, create a `.env` file according to the variables expected by the backend/frontend.
-
-Example:
+Create `backend/.env`:
 
 ```env
-API_URL=http://localhost:8000
+DB_USER=root
+DB_PASSWORD=your_password
+DB_HOST=127.0.0.1
+DB_NAME=ngo_allocation
+APP_SECRET_KEY=replace-with-a-strong-random-secret
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-**Never commit secrets, API keys, passwords, or private credentials to GitHub.**
+*(If MySQL variables are omitted, the backend automatically falls back to local SQLite `backend/ngo_allocation.db` in WAL mode. For MySQL 8+ `caching_sha2_password` auth, install `cryptography` in the virtual environment.)*
 
-Use:
+### 2. Start the Backend
 
-```text
-.env
-```
-
-in `.gitignore` where appropriate.
-
----
-
-## 🌐 Application
-
-The repository also has a deployed web application:
-
-**Live Demo:**
-https://ngo-smart-resource-allocation-gamma.vercel.app/
-
----
-
-## 📊 Potential Allocation Model
-
-A future allocation engine can combine multiple factors when determining resource priority.
-
-For example:
-
-```text
-Priority Score
-      │
-      ├── Severity
-      ├── Number of People Affected
-      ├── Resource Availability
-      ├── Geographic Distance
-      ├── Urgency
-      └── Current Allocation Status
-```
-
-A generalized scoring function could be represented as:
-
-```text
-Priority =
-    w₁ × Severity
-  + w₂ × People_Affected
-  + w₃ × Urgency
-  + w₄ × Resource_Scarcity
-  + w₅ × Geographic_Factor
-```
-
-The weights can be configured according to the requirements of the NGO or emergency-response scenario.
-
----
-
-## 🔮 Future Scope
-
-The platform can be extended in several directions.
-
-### 🤖 AI-Assisted Allocation
-
-Use machine-learning models to estimate resource requirements and identify high-priority cases.
-
-### 🗺️ Geospatial Intelligence
-
-Add maps and location-based analysis to visualize:
-
-* Resource availability
-* Affected regions
-* Demand hotspots
-* NGO coverage
-* Resource transportation routes
-
-### 📡 Real-Time Data
-
-Integrate real-time information from:
-
-* Field reports
-* Government datasets
-* Weather services
-* Disaster alerts
-* NGO databases
-
-### 📈 Analytics Dashboard
-
-Provide metrics such as:
-
-* Total resources
-* Resources allocated
-* Resources remaining
-* High-priority requests
-* Response time
-* Regional demand
-
-### 🔔 Notifications
-
-Notify NGO teams when:
-
-* A critical request is received
-* Resources become available
-* Allocation status changes
-* A high-priority region requires assistance
-
-### 🔐 Role-Based Access
-
-Introduce separate roles for:
-
-* NGO administrators
-* Field workers
-* Volunteers
-* Resource managers
-* System administrators
-
----
-
-## 🧪 Development & Testing
-
-Before deploying changes:
+From the project root:
 
 ```bash
-git pull
+cd backend && ../venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Install updated dependencies:
+Tables are created and seeded automatically on startup (including idempotent column checks for `resources.batch_code` and `resources.expiry_date`).
+
+### 3. Start the Frontend
+
+In a second terminal from the project root:
 
 ```bash
-npm install
+cd frontend && npm install && npm run dev
 ```
 
-and, for the backend:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the appropriate frontend/backend development and test commands configured in the repository.
+Open **http://localhost:5173/** in your browser.
 
 ---
 
-## 🤝 Contributing
+## Main API Endpoints
 
-Contributions are welcome.
-
-### 1. Fork the repository
-
-```bash
-git clone https://github.com/cde-ksh/ngo-smart-resource-allocation.git
-```
-
-### 2. Create a branch
-
-```bash
-git checkout -b feature/your-feature
-```
-
-### 3. Make your changes
-
-Implement and test your changes locally.
-
-### 4. Commit
-
-```bash
-git add .
-git commit -m "Add: your feature"
-```
-
-### 5. Push
-
-```bash
-git push origin feature/your-feature
-```
-
-### 6. Open a Pull Request
-
-Describe:
-
-* What was changed
-* Why it was changed
-* How it was tested
-* Any limitations or future work
+| Method & Path | Access | Description |
+| --- | --- | --- |
+| `POST /ngos/register`, `POST /ngos/login` | Public | Register or login an NGO (returns signed `ngo` token) |
+| `POST /volunteers/`, `POST /volunteers/login` | Public | Register or login a volunteer (returns signed `volunteer` token) |
+| `GET /volunteers/{id}/recommendations` | Public | Ranked disaster recommendations for a volunteer |
+| `GET /volunteers/{id}/assignments` | Public | Active & completed mission assignments for a volunteer |
+| `PUT /volunteers/{id}`, `DELETE /volunteers/{id}` | NGO or owning Volunteer | Update or delete volunteer profile |
+| `GET /requests/`, `GET /requests/search/?q=` | Public | List/search requests sorted by urgency |
+| `POST /requests/`, `PUT /requests/{id}`, `DELETE /requests/{id}` | NGO | Create, update, or delete requests |
+| `GET /match-volunteers/{request_id}` | Public | Preview weighted-score volunteer matches |
+| `POST /allocation/{request_id}` | NGO | Allocate top-scoring volunteers to a request |
+| `POST /assign/{request_id}/{volunteer_id}` | NGO or Volunteer | Assign a specific volunteer to a request |
+| `POST /mark-fulfilled/{request_id}` | NGO | Mark request fulfilled and update volunteer tasks |
+| `GET /resources/`, `POST /resources/`, `PUT /resources/{id}`, `DELETE /resources/{id}` | Public (GET) / NGO (write) | Manage relief supply inventory (with batch & expiry) |
+| `GET /resources/{id}/recommendations` | Public | Score open requests for Dispatch / Quick Dispatch |
+| `POST /resources/{id}/allocate/{request_id}` | NGO | Allocate supply stock (blocks expired items, updates demand) |
+| `GET /resources/needs/{request_id}`, `POST /resources/needs/{request_id}` | Public (GET) / NGO (write) | Track per-request supply demand & fulfillment |
+| `GET /field-reports/`, `POST /field-reports/` | Public (GET) / NGO or Volunteer (POST) | List or submit verified field reports |
+| `GET /events` | Public | Server-Sent Events stream for real-time updates |
+| `GET /health` | Public | Health check |
 
 ---
 
-## 🌱 Impact
+## Key Security & Production Notes
 
-The goal of this project is to help NGOs move from **manual and fragmented resource coordination** toward a more structured, data-driven allocation process.
-
-```text
-                 ┌───────────────────┐
-                 │ Community Needs   │
-                 └─────────┬─────────┘
-                           │
-                           ▼
-                 ┌───────────────────┐
-                 │ Data Collection   │
-                 └─────────┬─────────┘
-                           │
-                           ▼
-                 ┌───────────────────┐
-                 │ Analysis &        │
-                 │ Prioritization    │
-                 └─────────┬─────────┘
-                           │
-                           ▼
-                 ┌───────────────────┐
-                 │ Smart Allocation  │
-                 └─────────┬─────────┘
-                           │
-                           ▼
-                 ┌───────────────────┐
-                 │ Faster Response   │
-                 └───────────────────┘
-```
+- Set a strong `APP_SECRET_KEY` in `backend/.env` before deploying (a dev fallback is used locally).
+- Set `CORS_ORIGINS` to your production frontend domain(s).
+- Email and phone validation check format/syntax only; live OTP/SMTP verification requires an external provider.
 
 ---
 
-## 👨‍💻 Team
+## License
 
-Developed as a technology project focused on improving NGO resource coordination and emergency response.
-
----
-
-## 📄 License
-
-See the repository's license configuration for the applicable licensing terms.
-
----
-
-## ⭐ Support
-
-If you find this project useful, consider giving the repository a ⭐ on GitHub.
-
-**Repository:**
-https://github.com/cde-ksh/ngo-smart-resource-allocation
+See [backend/LICENSE](backend/LICENSE).
