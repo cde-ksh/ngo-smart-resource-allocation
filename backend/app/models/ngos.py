@@ -14,6 +14,7 @@ class NGOs(Base):
     password_hash = Column(String(255), nullable=False)
     location = Column(String(255), nullable=True, default="New Delhi, India")
     website = Column(String(255), nullable=True)
+    logo_url = Column(String(500), nullable=True)
     status = Column(String(50), nullable=False, default="Verified Provider")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
 

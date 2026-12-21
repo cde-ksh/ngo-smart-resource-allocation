@@ -321,7 +321,7 @@ function Volunteer() {
               <div
                 key={v.id}
                 onClick={() => setSelected(v)}
-                className="cursor-pointer bg-white/90 border border-[#A9CDB8]/80 rounded-2xl p-6 hover:border-[#123B36] transition shadow-sm flex flex-col justify-between"
+                className="cursor-pointer bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-6 shadow-[0_12px_28px_rgba(18,59,54,0.1),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.2)] flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">

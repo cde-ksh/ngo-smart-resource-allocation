@@ -56,7 +56,7 @@ function ActionProofGallery() {
             {fieldReports.map((rep) => (
               <div
                 key={rep.id}
-                className="bg-white/90 border border-[#A9CDB8]/80 rounded-2xl p-5 space-y-2.5 shadow-[0_8px_24px_rgba(18,59,54,0.08)]"
+                className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-5 space-y-2.5 shadow-[0_12px_28px_rgba(18,59,54,0.1),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.2)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-base font-bold text-[#123B36]">

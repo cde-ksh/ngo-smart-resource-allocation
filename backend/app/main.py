@@ -69,6 +69,10 @@ def _ensure_resource_columns():
                 for col_name, col_def in extra_cols:
                     if col_name not in req_cols:
                         conn.execute(text(f"ALTER TABLE ngo_requests ADD COLUMN {col_name} {col_def}"))
+            if "ngos" in table_names:
+                ngo_cols = {col["name"] for col in inspector.get_columns("ngos")}
+                if "logo_url" not in ngo_cols:
+                    conn.execute(text("ALTER TABLE ngos ADD COLUMN logo_url VARCHAR(500) NULL"))
     except Exception as exc:
         print(f"[schema] Warning ensuring resource columns: {exc}")
 

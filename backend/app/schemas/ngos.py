@@ -15,12 +15,21 @@ class NGOLogin(BaseModel):
     password: str = Field(..., min_length=1)
 
 
+class NGOUpdate(BaseModel):
+    organization_name: Optional[str] = Field(None, min_length=1, max_length=200)
+    email: Optional[str] = Field(None, min_length=3, max_length=255)
+    location: Optional[str] = Field(None, max_length=200)
+    website: Optional[str] = Field(None, max_length=255)
+    logo_url: Optional[str] = Field(None, max_length=500)
+
+
 class NGOOut(BaseModel):
     id: int
     organization_name: str
     email: str
     location: Optional[str] = None
     website: Optional[str] = None
+    logo_url: Optional[str] = None
     status: str
     token: Optional[str] = None
 

@@ -2,29 +2,42 @@ import React, { useEffect, useState } from "react";
 import { motion as Motion } from "framer-motion";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  LayoutDashboard,
+  Camera,
   FileText,
-  ShieldCheck,
-  MapPin,
   Globe,
-  LogOut,
-  ArrowRight,
-  Users,
+  Mail,
+  MapPin,
+  ShieldCheck,
 } from "lucide-react";
 import {
+  getFieldReports,
+  getMediaUrl,
   getNgoById,
   getRequests,
-  getFieldReports,
   getStoredNgo,
   setStoredNgo,
+  updateNgo,
+  uploadNgoImage,
 } from "../api/api";
+import { useToast } from "../utils/toastContext";
 import NGOHeader from "./NGOHeader";
 
 const NGOProfile = () => {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { showToast } = useToast();
 
   const [orgData, setOrgData] = useState(null);
+  const [form, setForm] = useState({
+    organization_name: "",
+    email: "",
+    location: "",
+    website: "",
+    logo_url: "",
+  });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState({ requests: 0, reports: 0 });
   const [loading, setLoading] = useState(true);
 
@@ -41,27 +54,30 @@ const NGOProfile = () => {
 
         if (!active) return;
 
-        if (ngoRes.status === "fulfilled" && ngoRes.value) {
-          const ngo = ngoRes.value;
-          setOrgData({
-            id: `NGO-${ngo.id}`,
-            name: ngo.organization_name,
-            email: ngo.email,
-            location: ngo.location || "New Delhi, India",
-            status: ngo.status || "Verified Provider",
-            website: ngo.website || "impactsync.org",
-          });
-        } else {
-          const cached = getStoredNgo();
-          setOrgData({
-            id: `NGO-${cached?.id || id || 1}`,
-            name: cached?.organization_name || "Global Relief Network",
-            email: cached?.email || "admin@globalrelief.org",
-            location: cached?.location || "New Delhi, India",
-            status: cached?.status || "Verified Provider",
-            website: cached?.website || "globalrelief.org",
-          });
-        }
+        const ngo =
+          ngoRes.status === "fulfilled" && ngoRes.value
+            ? ngoRes.value
+            : getStoredNgo();
+
+        const numericId = ngo?.id || Number(id) || 1;
+        const nextOrg = {
+          rawId: numericId,
+          id: `NGO-${numericId}`,
+          organization_name: ngo?.organization_name || "Madad Global Relief",
+          email: ngo?.email || "admin@madad.org",
+          location: ngo?.location || "New Delhi, India",
+          website: ngo?.website || "",
+          logo_url: ngo?.logo_url || "",
+          status: ngo?.status || "Verified Provider",
+        };
+        setOrgData(nextOrg);
+        setForm({
+          organization_name: nextOrg.organization_name,
+          email: nextOrg.email,
+          location: nextOrg.location,
+          website: nextOrg.website,
+          logo_url: nextOrg.logo_url,
+        });
 
         setSummary({
           requests:
@@ -84,27 +100,80 @@ const NGOProfile = () => {
     };
   }, [id]);
 
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!orgData?.rawId) return;
+    setSaving(true);
+    try {
+      let nextLogoUrl = form.logo_url || null;
+      if (imageFile) {
+        const uploaded = await uploadNgoImage(imageFile);
+        nextLogoUrl = uploaded?.logo_url || nextLogoUrl;
+      }
+
+      const updated = await updateNgo(orgData.rawId, {
+        organization_name: form.organization_name.trim(),
+        email: form.email.trim(),
+        location: form.location.trim() || null,
+        website: form.website.trim() || null,
+        logo_url: nextLogoUrl,
+      });
+
+      const cached = getStoredNgo();
+      if (cached && cached.id === updated.id) {
+        setStoredNgo({ ...cached, ...updated });
+      }
+
+      setOrgData({
+        rawId: updated.id,
+        id: `NGO-${updated.id}`,
+        organization_name: updated.organization_name,
+        email: updated.email,
+        location: updated.location || "New Delhi, India",
+        website: updated.website || "",
+        logo_url: updated.logo_url || "",
+        status: updated.status || "Verified Provider",
+      });
+      setForm({
+        organization_name: updated.organization_name,
+        email: updated.email,
+        location: updated.location || "",
+        website: updated.website || "",
+        logo_url: updated.logo_url || "",
+      });
+      setImageFile(null);
+      setImagePreview("");
+      showToast("NGO profile updated successfully", "success");
+    } catch (error) {
+      showToast(error.message || "Failed to update NGO profile", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8F7F4] text-[#1C1F1E] flex items-center justify-center text-lg">
+      <div className="min-h-screen bg-[#E4EEEA] text-[#123B36] flex items-center justify-center text-lg">
         Loading NGO Profile...
       </div>
     );
   }
 
-  const initials = (orgData?.name || "GR")
+  const initials = (orgData?.organization_name || "GR")
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join("");
 
+  const avatarSrc = imagePreview || (orgData?.logo_url ? getMediaUrl(orgData.logo_url) : "");
+
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36] overflow-x-hidden relative">
       <NGOHeader />
 
       {/* MAIN CONTENT */}
-      <main className="relative z-10 max-w-6xl mx-auto px-6 py-12">
+      <main className="relative z-10 max-w-6xl mx-auto px-6 py-10">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* LEFT PROFILE CARD */}
           <Motion.div
@@ -112,104 +181,183 @@ const NGOProfile = () => {
             animate={{ opacity: 1, x: 0 }}
             className="lg:col-span-1"
           >
-            <div className="bg-[#FFFFFF] border border-[#DCD8D0] rounded-3xl p-8 sticky top-24 shadow-sm">
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-3xl p-8 sticky top-32 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:bg-white/45">
               <div className="flex flex-col items-center text-center">
-                <div className="w-24 h-24 bg-[#E3EDE8] text-[#1B4332] rounded-3xl flex items-center justify-center mb-6">
-                  <span className="text-3xl font-bold">{initials}</span>
-                </div>
+                <label className="relative cursor-pointer group mb-6">
+                  {avatarSrc ? (
+                    <img
+                      src={avatarSrc}
+                      alt={orgData.organization_name}
+                      className="w-24 h-24 rounded-3xl object-cover border border-white/80 shadow-sm"
+                    />
+                  ) : (
+                    <div className="w-24 h-24 bg-[#E3EDE8] text-[#123B36] rounded-3xl flex items-center justify-center border border-[#A9CDB8]">
+                      <span className="text-3xl font-bold">{initials}</span>
+                    </div>
+                  )}
+                  <span className="absolute -bottom-2 -right-2 bg-[#123B36] group-hover:bg-[#3E8E7E] text-white p-2 rounded-full shadow-md transition">
+                    <Camera size={14} />
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setImageFile(file);
+                      setImagePreview(file ? URL.createObjectURL(file) : "");
+                    }}
+                  />
+                </label>
 
-                <h2 className="text-2xl font-bold text-[#1C1F1E]">{orgData.name}</h2>
+                <h2 className="text-2xl font-fraunces font-bold text-[#123B36]">
+                  {orgData.organization_name}
+                </h2>
 
-                <div className="mt-3 flex items-center text-[#1B4332] text-xs font-bold uppercase bg-[#E3EDE8] px-3 py-1 rounded-full">
+                <div className="mt-3 flex items-center text-[#123B36] text-xs font-bold uppercase bg-[#E3EDE8] px-3 py-1 rounded-full">
                   <ShieldCheck size={14} className="mr-1" />
                   {orgData.status}
                 </div>
               </div>
 
-              <div className="mt-10 space-y-6">
-                <div className="flex items-center text-[#5C6360]">
-                  <FileText size={18} className="mr-4 text-[#1B4332]" />
-                  <span className="text-sm">ID: {orgData.id}</span>
+              <div className="mt-8 space-y-4 text-sm text-[#3E615B]">
+                <div className="flex items-center">
+                  <FileText size={16} className="mr-3 text-[#123B36] shrink-0" />
+                  <span>ID: {orgData.id}</span>
                 </div>
-
-                <div className="flex items-center text-[#5C6360]">
-                  <MapPin size={18} className="mr-4 text-[#1B4332]" />
-                  <span className="text-sm">{orgData.location}</span>
+                <div className="flex items-center">
+                  <MapPin size={16} className="mr-3 text-[#123B36] shrink-0" />
+                  <span>{orgData.location}</span>
                 </div>
-
-                <div className="flex items-center text-[#5C6360]">
-                  <Globe size={18} className="mr-4 text-[#1B4332]" />
-                  <span className="text-sm">{orgData.website}</span>
-                </div>
-
-                <div className="flex items-center text-[#5C6360]">
-                  <FileText size={18} className="mr-4 text-[#1B4332]" />
-                  <span className="text-sm">{orgData.email}</span>
+                {orgData.website && (
+                  <div className="flex items-center">
+                    <Globe size={16} className="mr-3 text-[#123B36] shrink-0" />
+                    <span className="truncate">{orgData.website}</span>
+                  </div>
+                )}
+                <div className="flex items-center">
+                  <Mail size={16} className="mr-3 text-[#123B36] shrink-0" />
+                  <span className="truncate">{orgData.email}</span>
                 </div>
               </div>
             </div>
           </Motion.div>
 
-          {/* RIGHT SECTION */}
+          {/* RIGHT SECTION: EDIT PROFILE + SUMMARY */}
           <Motion.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="lg:col-span-2 space-y-8"
+            className="lg:col-span-2 space-y-6"
           >
-            <div className="bg-[#1B4332] text-white rounded-3xl p-8 md:p-10 shadow-sm">
-              <h3 className="text-2xl md:text-3xl font-bold mb-4 leading-tight">
-                Ready to manage
-                <br />
-                community impact?
+            <form
+              onSubmit={handleSave}
+              className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-3xl p-7 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] space-y-4"
+            >
+              <h3 className="text-2xl font-fraunces text-[#123B36]">
+                Edit Organization Profile
               </h3>
 
-              <p className="text-white/80 mb-8 max-w-md">
-                Your organization portal is active. Access real-time field
-                data, coordinate volunteers, and deploy resources effectively.
-              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Organization Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.organization_name}
+                    onChange={(e) =>
+                      setForm({ ...form, organization_name: e.target.value })
+                    }
+                    className="w-full bg-white/80 border border-[#A9CDB8] rounded-xl px-3.5 py-2.5 text-sm text-[#123B36] outline-none focus:border-[#123B36]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Email Address *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="w-full bg-white/80 border border-[#A9CDB8] rounded-xl px-3.5 py-2.5 text-sm text-[#123B36] outline-none focus:border-[#123B36]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Location
+                  </label>
+                  <input
+                    type="text"
+                    value={form.location}
+                    onChange={(e) =>
+                      setForm({ ...form, location: e.target.value })
+                    }
+                    className="w-full bg-white/80 border border-[#A9CDB8] rounded-xl px-3.5 py-2.5 text-sm text-[#123B36] outline-none focus:border-[#123B36]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Website
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="https://example.org"
+                    value={form.website}
+                    onChange={(e) =>
+                      setForm({ ...form, website: e.target.value })
+                    }
+                    className="w-full bg-white/80 border border-[#A9CDB8] rounded-xl px-3.5 py-2.5 text-sm text-[#123B36] outline-none focus:border-[#123B36]"
+                  />
+                </div>
+              </div>
 
-              <button
-                onClick={() => navigate("/ngo-dashboard")}
-                className="bg-[#FFFFFF] text-[#1B4332] font-bold px-8 py-4 rounded-2xl flex items-center hover:bg-[#F8F7F4] transition shadow-sm"
-              >
-                <LayoutDashboard className="mr-2" size={20} />
-                Enter NGO Dashboard
-                <ArrowRight size={20} className="ml-2" />
-              </button>
-            </div>
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="bg-[#123B36] hover:bg-[#3E8E7E] text-white px-6 py-2.5 rounded-full text-sm font-semibold transition shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  {saving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div
                 onClick={() => navigate("/ngo-dashboard")}
-                className="bg-[#FFFFFF] border border-[#DCD8D0] hover:border-[#1B4332] p-6 rounded-2xl cursor-pointer transition shadow-sm"
+                className="bg-white/35 backdrop-blur-xs border border-white/75 p-6 rounded-2xl cursor-pointer shadow-[0_12px_28px_rgba(18,59,54,0.1),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.2)]"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="font-bold text-lg text-[#1C1F1E]">Active Missions</h4>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E3EDE8] text-[#1B4332]">
+                  <h4 className="font-bold text-lg text-[#123B36]">
+                    Active Missions
+                  </h4>
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E3EDE8] text-[#123B36]">
                     {summary.requests} total
                   </span>
                 </div>
-
-                <p className="text-[#5C6360] text-sm">
+                <p className="text-[#3E615B] text-sm">
                   Review community requests, run smart volunteer allocation, and
                   track mission fulfillment.
                 </p>
               </div>
 
               <div
-                onClick={() => navigate("/impact-map")}
-                className="bg-[#FFFFFF] border border-[#DCD8D0] hover:border-[#1B4332] p-6 rounded-2xl cursor-pointer transition shadow-sm"
+                onClick={() => navigate("/action-proof")}
+                className="bg-white/35 backdrop-blur-xs border border-white/75 p-6 rounded-2xl cursor-pointer shadow-[0_12px_28px_rgba(18,59,54,0.1),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.2)]"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="font-bold text-lg text-[#1C1F1E]">Field Surveys & Map</h4>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E3EDE8] text-[#1B4332]">
+                  <h4 className="font-bold text-lg text-[#123B36]">
+                    Action Proof Reports
+                  </h4>
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E3EDE8] text-[#123B36]">
                     {summary.reports} reports
                   </span>
                 </div>
-
-                <p className="text-[#5C6360] text-sm">
-                  Inspect live geographic hotspots and verified reports from
-                  field volunteers.
+                <p className="text-[#3E615B] text-sm">
+                  Inspect verified field reports and impact proofs submitted by
+                  volunteers.
                 </p>
               </div>
             </div>

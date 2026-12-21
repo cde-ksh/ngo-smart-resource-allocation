@@ -355,7 +355,7 @@ function VolunteerDashboard() {
 
         {/* TOP STATS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)] flex items-center justify-between">
+          <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)] flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E615B]">
                 Total Missions
@@ -364,12 +364,12 @@ function VolunteerDashboard() {
                 {stats.ngos}
               </h2>
             </div>
-            <div className="h-11 w-11 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] flex items-center justify-center text-[#123B36]">
+            <div className="h-11 w-11 rounded-full bg-white/50 border border-white/80 flex items-center justify-center text-[#123B36]">
               <Activity size={20} />
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-red-50/95 to-white/90 backdrop-blur-xs border border-red-300 border-l-4 border-l-red-600 p-5 rounded-2xl shadow-[0_8px_24px_rgba(185,28,28,0.12)] flex items-center justify-between">
+          <div className="bg-red-50/45 backdrop-blur-xs border border-red-300/80 border-l-4 border-l-red-600 p-5 rounded-2xl shadow-[0_14px_32px_rgba(185,28,28,0.12),inset_0_1px_1px_rgba(255,255,255,0.8)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_38px_rgba(185,28,28,0.2)] flex items-center justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-red-700">
                 High Priority
@@ -378,12 +378,12 @@ function VolunteerDashboard() {
                 {stats.emergencies}
               </h2>
             </div>
-            <div className="h-11 w-11 rounded-full bg-red-100 border border-red-200 flex items-center justify-center text-red-600">
+            <div className="h-11 w-11 rounded-full bg-red-100/70 border border-red-200 flex items-center justify-center text-red-600">
               <AlertTriangle size={20} />
             </div>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)] flex items-center justify-between">
+          <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)] flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E8E7E]">
                 Active Missions
@@ -392,7 +392,7 @@ function VolunteerDashboard() {
                 {stats.requirements}
               </h2>
             </div>
-            <div className="h-11 w-11 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] flex items-center justify-center text-[#3E8E7E]">
+            <div className="h-11 w-11 rounded-full bg-white/50 border border-white/80 flex items-center justify-center text-[#3E8E7E]">
               <CheckCircle2 size={20} />
             </div>
           </div>
@@ -403,7 +403,7 @@ function VolunteerDashboard() {
         {/* LEFT SIDE */}
         <div className="space-y-6">
           {/* MAP */}
-          <div className="bg-white/85 backdrop-blur-xs border border-[#A9CDB8]/80 p-4 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+          <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-4 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)]">
             <p className="mb-2 font-fraunces text-lg text-[#123B36]">Your Location & Missions</p>
 
             <MapContainer
@@ -450,7 +450,7 @@ function VolunteerDashboard() {
         {/* RIGHT SIDE */}
         <div className="lg:col-span-2 space-y-6">
           {!noProfileYet && recommendations.length > 0 && (
-            <div className="bg-white/65 backdrop-blur-xs border border-[#A9CDB8]/80 rounded-2xl p-5 space-y-4 shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+            <div className="bg-white/25 backdrop-blur-xs border border-white/75 rounded-2xl p-5 space-y-4 shadow-[0_14px_32px_rgba(18,59,54,0.1),inset_0_1px_1px_rgba(255,255,255,0.8)]">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-xl font-fraunces text-[#123B36] flex items-center gap-2">
@@ -474,12 +474,12 @@ function VolunteerDashboard() {
                   return (
                     <div
                       key={`rec-${rec.id}`}
-                      className={`p-4 rounded-xl flex flex-col justify-between shadow-sm transition hover:shadow-md border ${
+                      className={`p-4 rounded-xl flex flex-col justify-between backdrop-blur-xs transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] border ${
                         isCritical
-                          ? "bg-gradient-to-br from-red-50 via-white to-white border-red-300 border-l-4 border-l-red-600"
+                          ? "bg-red-50/50 border-red-300/90 border-l-4 border-l-red-600 shadow-[0_12px_28px_rgba(185,28,28,0.14)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.22)]"
                           : isHigh
-                          ? "bg-gradient-to-br from-red-50/70 via-white to-white border-red-200 border-l-4 border-l-red-500"
-                          : "bg-[#FFFFFF] border-[#1B4332]/25"
+                          ? "bg-red-50/40 border-red-200/90 border-l-4 border-l-red-500 shadow-[0_12px_28px_rgba(185,28,28,0.1)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.18)]"
+                          : "bg-white/35 border-white/75 shadow-[0_12px_28px_rgba(18,59,54,0.1)] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.18)]"
                       }`}
                     >
                       <div>
@@ -665,12 +665,12 @@ function VolunteerDashboard() {
                 return (
                   <div
                     key={ngo.id}
-                    className={`p-5 rounded-2xl flex flex-col justify-between shadow-sm transition hover:shadow-md border ${
+                    className={`p-5 rounded-2xl flex flex-col justify-between backdrop-blur-xs transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] border ${
                       isCritical
-                        ? "bg-gradient-to-br from-red-50 via-white to-white border-red-300 border-l-4 border-l-red-600"
+                        ? "bg-red-50/50 border-red-300/90 border-l-4 border-l-red-600 shadow-[0_12px_28px_rgba(185,28,28,0.14)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.22)]"
                         : isHigh
-                        ? "bg-gradient-to-br from-red-50/60 via-white to-white border-red-200 border-l-4 border-l-red-500"
-                        : "bg-[#FFFFFF] border-[#DCD8D0]"
+                        ? "bg-red-50/40 border-red-200/90 border-l-4 border-l-red-500 shadow-[0_12px_28px_rgba(185,28,28,0.1)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.18)]"
+                        : "bg-white/35 border-white/75 shadow-[0_12px_28px_rgba(18,59,54,0.1)] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.18)]"
                     }`}
                   >
                     <div>

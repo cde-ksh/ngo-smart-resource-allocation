@@ -86,6 +86,72 @@ function LocationPickerMarker({ position, onPick }) {
   return position ? <Marker position={position} /> : null;
 }
 
+function RoundedDropdown({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
+  const ref = useRef(null);
+  const activeOption = options.find((o) => o.value === value) || options[0];
+
+  useEffect(() => {
+    const close = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const toggleOpen = () => {
+    if (!open && ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      const needed = Math.min(options.length * 38 + 12, 260);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUp(spaceBelow < needed && spaceAbove > spaceBelow);
+    }
+    setOpen((prev) => !prev);
+  };
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={toggleOpen}
+        className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm text-[#123B36] flex items-center justify-between gap-2 outline-none focus:border-[#123B36] cursor-pointer"
+      >
+        <span className="truncate">{activeOption?.label}</span>
+        <span className={`text-[10px] transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
+      </button>
+      {open && (
+        <ul
+          className={`absolute left-0 right-0 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-64 py-1 ${
+            openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
+        >
+          {options.map((opt) => (
+            <li key={opt.value}>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-3.5 py-2 text-left text-sm flex items-center justify-between transition cursor-pointer ${
+                  opt.value === value
+                    ? "bg-[#E4EEEA] text-[#123B36] font-semibold"
+                    : "text-[#3E615B] hover:bg-[#E4EEEA]/60"
+                }`}
+              >
+                <span>{opt.label}</span>
+                {opt.value === value && <span className="text-xs">✓</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const NGODashboard = () => {
   const navigate = useNavigate();
   const { showToast, confirmAction } = useToast();
@@ -598,7 +664,7 @@ const NGODashboard = () => {
         {/* CONTENT */}
         <div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-6">
-            <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E615B]">
                 Total Missions
               </p>
@@ -606,7 +672,7 @@ const NGODashboard = () => {
                 {stats.totalMissions}
               </p>
             </div>
-            <div className="bg-gradient-to-br from-red-50/95 to-white/90 backdrop-blur-xs border border-red-300 border-l-4 border-l-red-600 p-5 rounded-2xl shadow-[0_8px_24px_rgba(185,28,28,0.12)]">
+            <div className="bg-red-50/45 backdrop-blur-xs border border-red-300/80 border-l-4 border-l-red-600 p-5 rounded-2xl shadow-[0_14px_32px_rgba(185,28,28,0.12),inset_0_1px_1px_rgba(255,255,255,0.8)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:shadow-[0_18px_38px_rgba(185,28,28,0.2)]">
               <p className="text-xs font-bold uppercase tracking-wider text-red-700">
                 High Priority
               </p>
@@ -614,7 +680,7 @@ const NGODashboard = () => {
                 {stats.emergencies}
               </p>
             </div>
-            <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E8E7E]">
                 Active Missions
               </p>
@@ -622,7 +688,7 @@ const NGODashboard = () => {
                 {stats.activeMissions}
               </p>
             </div>
-            <div className="bg-white/80 backdrop-blur-xs border border-[#A9CDB8]/80 p-5 rounded-2xl shadow-[0_8px_24px_rgba(18,59,54,0.08)]">
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E615B]">
                 Willing Volunteers
               </p>
@@ -637,66 +703,144 @@ const NGODashboard = () => {
               Loading missions...
             </div>
           ) : filteredMissions.length === 0 ? (
-            <div className="bg-white/85 border border-[#A9CDB8]/80 rounded-2xl p-6 text-[#3E615B]">
-              No matching missions found.
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-6 text-[#3E615B]">
+              {searchTerm.trim() ? "No matching missions found." : "No active missions."}
             </div>
           ) : (
-            <div className="overflow-x-auto bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-4 shadow-sm custom-scrollbar">
-              <table className="w-full min-w-[800px] text-left">
+            <div className="overflow-x-auto bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-4 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] custom-scrollbar">
+              <table className="w-full min-w-[960px] text-left">
                 <thead>
-                  <tr className="text-[#5C6360] text-sm">
-                    <th className="pb-3">Title</th>
-                    <th className="pb-3">Location</th>
-                    <th className="pb-3">Required Skills</th>
-                    <th className="pb-3">Urgency</th>
-                    <th className="pb-3">Status</th>
+                  <tr className="text-[#3E615B] text-[11px] uppercase tracking-wider">
+                    <th className="pb-3 pr-3">Mission &amp; Details</th>
+                    <th className="pb-3 pr-3">Location &amp; Contact</th>
+                    <th className="pb-3 pr-3">Skills &amp; Team</th>
+                    <th className="pb-3 pr-3">Schedule</th>
+                    <th className="pb-3 pr-3">Urgency</th>
+                    <th className="pb-3 pr-3">Status</th>
                     <th className="pb-3">Actions</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {filteredMissions.map((m) => (
-                    <tr key={m.id} className="border-t border-[#DCD8D0] hover:bg-[#F8F7F4] transition">
-                      <td className="py-4 font-semibold text-[#1C1F1E]">
-                        <div className="flex items-center gap-3">
+                  {filteredMissions.map((m) => {
+                    const skillList = (m.required_skills || "")
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    return (
+                    <tr key={m.id} className="border-t border-[#A9CDB8]/50 hover:bg-white/40 transition align-top">
+                      <td className="py-4 pr-3 max-w-[260px]">
+                        <div className="flex items-start gap-3">
                           {m.image_url && (
                             <img
                               src={getMediaUrl(m.image_url)}
                               alt={m.title}
-                              className="h-10 w-10 rounded-lg object-cover border border-[#DCD8D0] shrink-0"
+                              className="h-12 w-12 rounded-xl object-cover border border-white/80 shrink-0 shadow-sm"
                             />
                           )}
-                          <span>{m.title}</span>
+                          <div className="min-w-0 space-y-1">
+                            <p className="font-bold text-[#123B36] leading-snug">{m.title}</p>
+                            {m.mission_category && (
+                              <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36]">
+                                {m.mission_category}
+                              </span>
+                            )}
+                            {m.description && (
+                              <p className="text-xs text-[#3E615B] line-clamp-2">
+                                {m.description}
+                              </p>
+                            )}
+                            {m.equipment_needed && (
+                              <p className="text-[11px] text-[#3E615B]">
+                                <span className="font-semibold text-[#123B36]">Gear:</span> {m.equipment_needed}
+                              </p>
+                            )}
+                            {m.safety_notes && (
+                              <p className="text-[11px] text-[#800020]">
+                                <span className="font-semibold">Safety:</span> {m.safety_notes}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </td>
-                      <td className="text-[#5C6360] text-sm">
-                        <div>{[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}</div>
+                      <td className="py-4 pr-3 text-[#3E615B] text-xs space-y-1 max-w-[220px]">
+                        <div className="font-semibold text-[#123B36]">
+                          {[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}
+                        </div>
                         {m.address && (
-                          <div className="text-xs text-[#3E615B] mt-0.5">{m.address}</div>
+                          <div className="text-[11px] text-[#3E615B]">{m.address}</div>
                         )}
-                        {m.contact_phone && (
-                          <div className="text-xs text-[#123B36] font-medium mt-0.5">📞 {m.contact_phone}</div>
+                        {(m.contact_name || m.contact_phone) && (
+                          <div className="text-[11px] text-[#123B36] font-medium">
+                            {m.contact_name ? `${m.contact_name}` : ""}
+                            {m.contact_name && m.contact_phone ? " · " : ""}
+                            {m.contact_phone ? `📞 ${m.contact_phone}` : ""}
+                          </div>
+                        )}
+                        {m.transport_requirement && (
+                          <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/60 border border-[#A9CDB8]/70 text-[#3E615B]">
+                            {m.transport_requirement}
+                          </span>
                         )}
                       </td>
-                      <td className="text-sm text-[#1C1F1E]">{m.required_skills}</td>
-                      <td>
+                      <td className="py-4 pr-3 max-w-[200px]">
+                        <div className="flex flex-wrap gap-1 mb-1.5">
+                          {skillList.length > 0 ? (
+                            skillList.map((skill, i) => (
+                              <span
+                                key={i}
+                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36]"
+                              >
+                                {skill}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-[#3E615B]">—</span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#3E615B] font-medium">
+                          Team needed:{" "}
+                          <strong className="text-[#123B36]">
+                            {m.volunteers_required || 1}
+                          </strong>
+                        </p>
+                      </td>
+                      <td className="py-4 pr-3 text-xs text-[#3E615B] whitespace-nowrap">
+                        {m.is_immediate || !m.start_datetime ? (
+                          <span className="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#800020]/10 text-[#800020]">
+                            Immediate
+                          </span>
+                        ) : (
+                          <div className="font-medium text-[#123B36]">
+                            {m.start_datetime.replace("T", " ")}
+                          </div>
+                        )}
+                        {m.estimated_duration && (
+                          <div className="text-[11px] text-[#3E615B] mt-1">
+                            Est: {m.estimated_duration}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-4 pr-3">
                         <span
-                          className={`uppercase text-xs font-bold px-2.5 py-0.5 rounded ${
-                            m.urgency === "critical" || m.urgency === "high"
-                              ? "bg-[#D96B43]/15 text-[#D96B43]"
-                              : "bg-[#EFECE6] text-[#5C6360]"
+                          className={`uppercase text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                            m.urgency === "critical"
+                              ? "bg-red-600 text-white"
+                              : m.urgency === "high"
+                              ? "bg-red-500 text-white"
+                              : "bg-[#E4EEEA] text-[#3E615B]"
                           }`}
                         >
                           {m.urgency}
                         </span>
                       </td>
-                      <td>
+                      <td className="py-4 pr-3">
                         <span
-                          className={`text-xs font-semibold px-2.5 py-0.5 rounded capitalize ${
+                          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full capitalize ${
                             m.status === "completed"
                               ? "bg-[#E3EDE8] text-[#1B4332]"
                               : m.status === "assigned"
-                              ? "bg-[#1B4332]/10 text-[#1B4332]"
+                              ? "bg-[#123B36]/10 text-[#123B36]"
                               : "bg-[#D96B43]/15 text-[#D96B43]"
                           }`}
                         >
@@ -745,14 +889,15 @@ const NGODashboard = () => {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
 
           {/* RELIEF SUPPLY INVENTORY */}
-          <div className="mt-12 bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-6 shadow-sm">
+          <div className="mt-12 bg-white/30 backdrop-blur-xs border border-white/75 rounded-2xl p-6 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)]">
             <h3 className="text-xl font-bold text-[#1C1F1E] mb-4">
               Relief Supply Inventory
             </h3>
@@ -781,10 +926,16 @@ const NGODashboard = () => {
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
                   Category
                 </label>
-                <select
+                <RoundedDropdown
                   value={resourceForm.category}
-                  onChange={(e) => {
-                    const category = e.target.value;
+                  options={[
+                    { value: "food", label: "Food" },
+                    { value: "medicines", label: "Medicines" },
+                    { value: "clothing", label: "Clothing" },
+                    { value: "shelter", label: "Shelter" },
+                    { value: "essentials", label: "Essentials" },
+                  ]}
+                  onChange={(category) => {
                     const unitByCategory = {
                       food: "kg",
                       medicines: "boxes",
@@ -798,14 +949,7 @@ const NGODashboard = () => {
                       unit: unitByCategory[category] || "units",
                     });
                   }}
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36]"
-                >
-                  <option value="food">Food</option>
-                  <option value="medicines">Medicines</option>
-                  <option value="clothing">Clothing</option>
-                  <option value="shelter">Shelter</option>
-                  <option value="essentials">Essentials</option>
-                </select>
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -832,22 +976,20 @@ const NGODashboard = () => {
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
                   Unit
                 </label>
-                <select
+                <RoundedDropdown
                   value={resourceForm.unit}
-                  onChange={(e) =>
-                    setResourceForm({ ...resourceForm, unit: e.target.value })
-                  }
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36]"
-                >
-                  <option value="kg">kg</option>
-                  <option value="liters">liters</option>
-                  <option value="packets">packets</option>
-                  <option value="boxes">boxes</option>
-                  <option value="sacks">sacks</option>
-                  <option value="kits">kits</option>
-                  <option value="people">people</option>
-                  <option value="units">units</option>
-                </select>
+                  options={[
+                    { value: "kg", label: "kg" },
+                    { value: "liters", label: "liters" },
+                    { value: "packets", label: "packets" },
+                    { value: "boxes", label: "boxes" },
+                    { value: "sacks", label: "sacks" },
+                    { value: "kits", label: "kits" },
+                    { value: "people", label: "people" },
+                    { value: "units", label: "units" },
+                  ]}
+                  onChange={(unit) => setResourceForm({ ...resourceForm, unit })}
+                />
               </div>
 
               <div className={resourceForm.category === "food" || resourceForm.category === "medicines" ? "sm:col-span-3" : "sm:col-span-5"}>
@@ -942,7 +1084,7 @@ const NGODashboard = () => {
                   return (
                     <div
                       key={item.id}
-                      className="bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-4 flex flex-col gap-3"
+                      className="bg-white/40 backdrop-blur-xs border border-white/75 rounded-xl p-4 flex flex-col gap-3 shadow-[0_8px_24px_rgba(18,59,54,0.08)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.01] hover:bg-white/55 hover:shadow-[0_14px_28px_rgba(18,59,54,0.16)]"
                     >
                       <div className="flex items-center justify-between">
                         <div>

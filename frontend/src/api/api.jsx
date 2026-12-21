@@ -359,6 +359,30 @@ export const loginNgo = async (payload) =>
 export const getNgos = async () =>
   requestJson("/ngos/", {}, "Failed to fetch NGOs");
 
+export const uploadNgoImage = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson(
+    "/ngos/upload-image",
+    {
+      method: "POST",
+      body: formData,
+    },
+    "Failed to upload NGO profile image"
+  );
+};
+
+export const updateNgo = async (id, data) =>
+  requestJson(
+    `/ngos/${id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to update NGO profile"
+  );
+
 export const getNgoById = async (id) =>
   requestJson(`/ngos/${id}`, {}, "Failed to fetch NGO profile");
 

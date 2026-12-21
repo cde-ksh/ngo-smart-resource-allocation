@@ -1,1 +1,0 @@
-import{K as e,Z as t}from"./api-D9UDBm2Q.js";var n=t(e(),1),r=(0,n.createContext)(null);function i(){let e=(0,n.useContext)(r);if(!e)throw Error(`useToast must be used within a ToastProvider`);return e}export{i as n,r as t};
