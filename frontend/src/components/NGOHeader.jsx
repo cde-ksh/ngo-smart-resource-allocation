@@ -10,6 +10,7 @@ function NGOHeader({ onLaunchMission }) {
   const isDashboard = location.pathname === "/ngo-dashboard";
   const isMap = location.pathname === "/impact-map";
   const isVolunteers = location.pathname === "/volunteers";
+  const isActionProof = location.pathname === "/action-proof";
   const isProfile = location.pathname.startsWith("/ngo-profile");
 
   const navLinkClass = (active) =>
@@ -85,6 +86,14 @@ function NGOHeader({ onLaunchMission }) {
             className={navLinkClass(isVolunteers)}
           >
             Volunteer Network
+          </button>
+          <span className="text-[#A9CDB8] select-none px-0.5">|</span>
+          <button
+            type="button"
+            onClick={() => navigate("/action-proof")}
+            className={navLinkClass(isActionProof)}
+          >
+            Action Proof
           </button>
           <span className="text-[#A9CDB8] select-none px-0.5">|</span>
           <button

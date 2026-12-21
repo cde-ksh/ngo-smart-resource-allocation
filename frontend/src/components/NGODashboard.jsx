@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
+import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import "../utils/leafletSetup";
 import {
   LayoutDashboard,
   Map,
@@ -29,6 +32,7 @@ import {
   getVolunteers,
   getResources,
   createResource,
+  updateResource,
   getResourceRecommendations,
   allocateResource,
   deleteResource,
@@ -39,12 +43,56 @@ import {
 import { useToast } from "../utils/toastContext";
 import NGOHeader from "./NGOHeader";
 
+const MISSION_CATEGORIES = [
+  "Disaster Relief",
+  "Food Distribution",
+  "Medical Camp",
+  "Water & Sanitation",
+  "Shelter Setup",
+  "Search & Rescue",
+  "Logistics",
+  "Education",
+];
+
+const SKILL_TAXONOMY = [
+  "Medical Aid",
+  "First Aid",
+  "Emergency Triage",
+  "Search & Rescue",
+  "Flood Rescue",
+  "Food Distribution",
+  "Water Purification",
+  "Shelter Setup",
+  "Logistics",
+  "Transport",
+  "Supply Chain",
+  "Counseling",
+];
+
+const TRANSPORT_OPTIONS = [
+  "Any / Public Transit Accessible",
+  "Own 2-Wheeler (Bike)",
+  "Own 4-Wheeler (Car)",
+  "NGO Provides Transport",
+  "Heavy Lifting / Van Required",
+];
+
+function LocationPickerMarker({ position, onPick }) {
+  useMapEvents({
+    click(e) {
+      onPick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return position ? <Marker position={position} /> : null;
+}
+
 const NGODashboard = () => {
   const navigate = useNavigate();
   const { showToast, confirmAction } = useToast();
   const storedNgo = getStoredNgo();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [missionStep, setMissionStep] = useState(1);
   const [missionImageFile, setMissionImageFile] = useState(null);
   const [missionImagePreview, setMissionImagePreview] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -106,8 +154,10 @@ const NGODashboard = () => {
   const [resourceForm, setResourceForm] = useState({
     name: "",
     category: "food",
-    quantity: 50,
-    unit: "quantity",
+    quantity: "",
+    unit: "kg",
+    storage_hub: "",
+    low_stock_threshold: "",
     batch_code: "",
     expiry_date: "",
   });
@@ -122,11 +172,23 @@ const NGODashboard = () => {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
+    mission_category: "Disaster Relief",
     required_skills: "",
     volunteers_required: 1,
     urgency: "high",
     district: "",
     state: "",
+    address: "",
+    contact_name: "",
+    contact_phone: "",
+    is_immediate: true,
+    start_datetime: "",
+    estimated_duration: "",
+    transport_requirement: "Any / Public Transit Accessible",
+    equipment_needed: "",
+    safety_notes: "",
+    latitude: null,
+    longitude: null,
   });
 
   const fetchDashboardPayload = async () => {
@@ -231,8 +293,20 @@ const NGODashboard = () => {
           formData.volunteers_required === "" || formData.volunteers_required === null
             ? null
             : Number(formData.volunteers_required),
+        mission_category: formData.mission_category || null,
         district: formData.district || null,
         state: formData.state || null,
+        address: formData.address.trim() || null,
+        contact_name: formData.contact_name.trim() || null,
+        contact_phone: formData.contact_phone.trim() || null,
+        start_datetime: formData.is_immediate ? null : formData.start_datetime || null,
+        estimated_duration: formData.estimated_duration.trim() || null,
+        is_immediate: Boolean(formData.is_immediate),
+        transport_requirement: formData.transport_requirement || null,
+        equipment_needed: formData.equipment_needed.trim() || null,
+        safety_notes: formData.safety_notes.trim() || null,
+        latitude: formData.latitude,
+        longitude: formData.longitude,
         image_url: imageUrl,
         ngo_id: storedNgo?.id || null,
       });
@@ -242,15 +316,27 @@ const NGODashboard = () => {
       setFormData({
         title: "",
         description: "",
+        mission_category: "Disaster Relief",
         required_skills: "",
         volunteers_required: 1,
         urgency: "high",
         district: "",
         state: "",
+        address: "",
+        contact_name: "",
+        contact_phone: "",
+        is_immediate: true,
+        start_datetime: "",
+        estimated_duration: "",
+        transport_requirement: "Any / Public Transit Accessible",
+        equipment_needed: "",
+        safety_notes: "",
+        latitude: null,
+        longitude: null,
       });
       setMissionImageFile(null);
       setMissionImagePreview("");
-
+      setMissionStep(1);
       setIsModalOpen(false);
       showToast("Mission created successfully", "success");
     } catch (error) {
@@ -348,15 +434,30 @@ const NGODashboard = () => {
       await createResource({
         ...resourceForm,
         quantity: Number(resourceForm.quantity),
-        batch_code: resourceForm.batch_code.trim() || null,
-        expiry_date: resourceForm.expiry_date || null,
+        storage_hub: resourceForm.storage_hub.trim() || null,
+        low_stock_threshold:
+          resourceForm.low_stock_threshold === ""
+            ? null
+            : Number(resourceForm.low_stock_threshold),
+        batch_code:
+          (resourceForm.category === "food" || resourceForm.category === "medicines") &&
+          resourceForm.batch_code.trim()
+            ? resourceForm.batch_code.trim()
+            : null,
+        expiry_date:
+          (resourceForm.category === "food" || resourceForm.category === "medicines") &&
+          resourceForm.expiry_date
+            ? resourceForm.expiry_date
+            : null,
         ngo_id: storedNgo?.id || null,
       });
       setResourceForm({
         name: "",
         category: "food",
-        quantity: 50,
-        unit: "quantity",
+        quantity: "",
+        unit: "kg",
+        storage_hub: "",
+        low_stock_threshold: "",
         batch_code: "",
         expiry_date: "",
       });
@@ -569,7 +670,13 @@ const NGODashboard = () => {
                         </div>
                       </td>
                       <td className="text-[#5C6360] text-sm">
-                        {[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}
+                        <div>{[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}</div>
+                        {m.address && (
+                          <div className="text-xs text-[#3E615B] mt-0.5">{m.address}</div>
+                        )}
+                        {m.contact_phone && (
+                          <div className="text-xs text-[#123B36] font-medium mt-0.5">📞 {m.contact_phone}</div>
+                        )}
                       </td>
                       <td className="text-sm text-[#1C1F1E]">{m.required_skills}</td>
                       <td>
@@ -652,58 +759,64 @@ const NGODashboard = () => {
 
             <form
               onSubmit={handleAddResource}
-              className="grid grid-cols-1 sm:grid-cols-5 gap-3 mb-6"
+              className="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-6 items-end"
             >
-              <input
-                type="text"
-                placeholder="Supply name (e.g. Rice, First Aid)"
-                required
-                value={resourceForm.name}
-                onChange={(e) =>
-                  setResourceForm({ ...resourceForm, name: e.target.value })
-                }
-                className="sm:col-span-2 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
-              />
-              <select
-                value={resourceForm.category}
-                onChange={(e) => {
-                  const category = e.target.value;
-                  const unitByCategory = {
-                    food: "quantity",
-                    medicines: "kits",
-                    clothing: "people",
-                    shelter: "people",
-                    essentials: "units",
-                  };
-                  setResourceForm({
-                    ...resourceForm,
-                    category,
-                    unit: unitByCategory[category] || "units",
-                  });
-                }}
-                className="bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
-              >
-                <option value="food">Food</option>
-                <option value="medicines">Medicines</option>
-                <option value="clothing">Clothing</option>
-                <option value="shelter">Shelter</option>
-                <option value="essentials">Essentials</option>
-              </select>
-              <div className="flex items-center gap-2">
+              <div className="sm:col-span-6">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Supply Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Rice, First Aid Kit"
+                  required
+                  value={resourceForm.name}
+                  onChange={(e) =>
+                    setResourceForm({ ...resourceForm, name: e.target.value })
+                  }
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Category
+                </label>
+                <select
+                  value={resourceForm.category}
+                  onChange={(e) => {
+                    const category = e.target.value;
+                    const unitByCategory = {
+                      food: "kg",
+                      medicines: "boxes",
+                      clothing: "people",
+                      shelter: "kits",
+                      essentials: "units",
+                    };
+                    setResourceForm({
+                      ...resourceForm,
+                      category,
+                      unit: unitByCategory[category] || "units",
+                    });
+                  }}
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36]"
+                >
+                  <option value="food">Food</option>
+                  <option value="medicines">Medicines</option>
+                  <option value="clothing">Clothing</option>
+                  <option value="shelter">Shelter</option>
+                  <option value="essentials">Essentials</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Quantity *
+                </label>
                 <input
                   type="number"
                   min={0}
                   required
-                  placeholder={
-                    resourceForm.category === "food"
-                      ? "Qty"
-                      : resourceForm.category === "medicines"
-                      ? "Kits"
-                      : resourceForm.category === "clothing" ||
-                        resourceForm.category === "shelter"
-                      ? "People"
-                      : "Units"
-                  }
+                  placeholder="e.g. 50"
                   value={resourceForm.quantity}
                   onChange={(e) =>
                     setResourceForm({
@@ -711,46 +824,108 @@ const NGODashboard = () => {
                       quantity: e.target.value,
                     })
                   }
-                  className="w-24 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none placeholder:text-[#5C6360]/60 focus:border-[#123B36]"
                 />
-                <span className="text-xs font-semibold text-[#3E615B] whitespace-nowrap">
-                  {resourceForm.category === "food"
-                    ? "Quantity"
-                    : resourceForm.category === "medicines"
-                    ? "Kits"
-                    : resourceForm.category === "clothing" ||
-                      resourceForm.category === "shelter"
-                    ? "People"
-                    : "Units"}
-                </span>
               </div>
-              <button
-                type="submit"
-                className="bg-[#1B4332] hover:bg-[#122E22] text-white rounded-xl px-4 py-2 text-sm font-semibold transition"
-              >
-                Add Supply
-              </button>
-              <input
-                type="text"
-                placeholder="Batch # (optional)"
-                value={resourceForm.batch_code}
-                onChange={(e) =>
-                  setResourceForm({ ...resourceForm, batch_code: e.target.value })
-                }
-                className="sm:col-span-2 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
-              />
-              <div className="sm:col-span-3 flex items-center gap-2">
-                <label className="text-xs font-semibold text-[#3E615B] whitespace-nowrap">
-                  Expiry (optional):
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Unit
+                </label>
+                <select
+                  value={resourceForm.unit}
+                  onChange={(e) =>
+                    setResourceForm({ ...resourceForm, unit: e.target.value })
+                  }
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36]"
+                >
+                  <option value="kg">kg</option>
+                  <option value="liters">liters</option>
+                  <option value="packets">packets</option>
+                  <option value="boxes">boxes</option>
+                  <option value="sacks">sacks</option>
+                  <option value="kits">kits</option>
+                  <option value="people">people</option>
+                  <option value="units">units</option>
+                </select>
+              </div>
+
+              <div className={resourceForm.category === "food" || resourceForm.category === "medicines" ? "sm:col-span-3" : "sm:col-span-5"}>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Warehouse / Hub
                 </label>
                 <input
-                  type="date"
-                  value={resourceForm.expiry_date}
+                  type="text"
+                  placeholder="e.g. Delhi Central Hub"
+                  value={resourceForm.storage_hub}
                   onChange={(e) =>
-                    setResourceForm({ ...resourceForm, expiry_date: e.target.value })
+                    setResourceForm({ ...resourceForm, storage_hub: e.target.value })
                   }
-                  className="bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none"
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none placeholder:text-[#5C6360]/60 focus:border-[#123B36]"
                 />
+              </div>
+
+              <div className={resourceForm.category === "food" || resourceForm.category === "medicines" ? "sm:col-span-2" : "sm:col-span-5"}>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                  Low-Stock Alert
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="e.g. 10"
+                  value={resourceForm.low_stock_threshold}
+                  onChange={(e) =>
+                    setResourceForm({
+                      ...resourceForm,
+                      low_stock_threshold: e.target.value,
+                    })
+                  }
+                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none placeholder:text-[#5C6360]/60 focus:border-[#123B36]"
+                />
+              </div>
+
+              {(resourceForm.category === "food" ||
+                resourceForm.category === "medicines") && (
+                <>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                      Batch #
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. B-2026-A1"
+                      value={resourceForm.batch_code}
+                      onChange={(e) =>
+                        setResourceForm({ ...resourceForm, batch_code: e.target.value })
+                      }
+                      className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none placeholder:text-[#5C6360]/60 focus:border-[#123B36]"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                      Expiry Date
+                    </label>
+                    <input
+                      type="date"
+                      value={resourceForm.expiry_date}
+                      onChange={(e) =>
+                        setResourceForm({ ...resourceForm, expiry_date: e.target.value })
+                      }
+                      className={`w-full appearance-auto bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm outline-none focus:border-[#123B36] ${
+                        resourceForm.expiry_date ? "text-[#1C1F1E]" : "text-[#5C6360]/60"
+                      }`}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  className="w-full bg-[#123B36] hover:bg-[#3E8E7E] text-white rounded-full px-4 py-2 text-sm font-semibold transition cursor-pointer"
+                >
+                  Add Supply
+                </button>
               </div>
             </form>
 
@@ -802,9 +977,51 @@ const NGODashboard = () => {
                               );
                             })()}
                           </div>
-                          <p className="text-xs text-[#5C6360] capitalize">
-                            {item.category} • {item.quantity} {item.unit} available
+                          <p className="text-xs text-[#5C6360] capitalize flex flex-wrap items-center gap-2 mt-1">
+                            <span>
+                              {item.category} •{" "}
+                              <strong className="text-[#123B36]">
+                                {item.quantity} {item.unit}
+                              </strong>{" "}
+                              available
+                            </span>
+                            {item.storage_hub && (
+                              <span className="text-[11px] text-[#3E615B]">
+                                • Hub: {item.storage_hub}
+                              </span>
+                            )}
+                            {item.low_stock_threshold != null &&
+                              item.quantity <= item.low_stock_threshold && (
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500 text-white">
+                                  Low Stock
+                                </span>
+                              )}
                           </p>
+                          <div className="flex items-center gap-1.5 mt-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (item.quantity <= 0) return;
+                                await updateResource(item.id, { quantity: item.quantity - 1 });
+                                await loadDashboardData();
+                              }}
+                              className="h-6 w-6 rounded-full border border-[#A9CDB8] bg-white hover:bg-[#E4EEEA] text-[#123B36] text-xs font-bold flex items-center justify-center cursor-pointer"
+                              title="Decrease quantity"
+                            >
+                              −
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await updateResource(item.id, { quantity: item.quantity + 1 });
+                                await loadDashboardData();
+                              }}
+                              className="h-6 w-6 rounded-full border border-[#A9CDB8] bg-white hover:bg-[#E4EEEA] text-[#123B36] text-xs font-bold flex items-center justify-center cursor-pointer"
+                              title="Increase quantity"
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -850,162 +1067,417 @@ const NGODashboard = () => {
               </div>
             )}
           </div>
-
-          {/* ACTION PROOF GALLERY */}
-          <div className="mt-12">
-            <h3 className="text-xl font-bold text-[#1C1F1E] mb-6 flex items-center gap-2">
-              <Camera size={20} className="text-[#1B4332]" />
-              Action Proof Gallery
-            </h3>
-
-            {fieldReports.length === 0 ? (
-              <div className="bg-[#EFECE6] border border-[#DCD8D0] rounded-2xl p-6 text-sm text-[#5C6360]">
-                No field reports submitted yet. Reports submitted by volunteers
-                will appear here with impact verification details.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {fieldReports.map((rep) => (
-                  <div
-                    key={rep.id}
-                    className="bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-5 space-y-2 shadow-sm"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-[#1C1F1E]">
-                        {rep.request_title || `Report #${rep.id}`}
-                      </span>
-                      {rep.proof_verified && (
-                        <span className="text-[10px] bg-[#E3EDE8] text-[#1B4332] px-2 py-0.5 rounded font-bold uppercase">
-                          Verified
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#D96B43] font-semibold">
-                      Beneficiaries Helped: {rep.beneficiaries_helped}
-                    </p>
-                    {rep.proof_label && (
-                      <p className="text-xs text-[#1C1F1E]">{rep.proof_label}</p>
-                    )}
-                    {rep.notes && (
-                      <p className="text-xs text-[#5C6360]">{rep.notes}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </main>
 
       {/* CREATE MISSION MODAL */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-50">
+          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-[1200]">
             <Motion.div
-              initial={{ scale: 0.9 }}
-              animate={{ scale: 1 }}
-              className="bg-[#FFFFFF] border border-[#DCD8D0] p-6 rounded-2xl w-full max-w-md shadow-xl"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-[#FFFFFF] border border-[#A9CDB8] p-6 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl"
             >
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold text-[#1C1F1E]">Create Mission</h2>
+              <div className="flex justify-between items-center mb-5">
+                <div>
+                  <h2 className="text-2xl font-fraunces text-[#123B36]">Create Mission</h2>
+                  <p className="text-xs text-[#3E615B]">Provide clear details so volunteers and supplies can be matched accurately.</p>
+                </div>
                 <button
                   onClick={() => {
                     stopCamera();
+                    setMissionStep(1);
                     setIsModalOpen(false);
                   }}
-                  className="text-[#5C6360] hover:text-[#1C1F1E]"
+                  className="text-[#5C6360] hover:text-[#1C1F1E] cursor-pointer"
                 >
                   <X />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateMission} className="space-y-3">
-                <input
-                  placeholder="Mission Title"
-                  value={formData.title}
-                  onChange={(e) =>
-                    setFormData({ ...formData, title: e.target.value })
-                  }
-                  className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                  required
-                />
+              {/* 2-STEP TAB BAR */}
+              <div className="grid grid-cols-2 gap-2 mb-5 bg-[#E4EEEA]/60 p-1 rounded-full">
+                <button
+                  type="button"
+                  onClick={() => setMissionStep(1)}
+                  className={`py-2 px-3 rounded-full text-xs font-semibold transition cursor-pointer ${
+                    missionStep === 1
+                      ? "bg-[#123B36] text-white shadow-sm"
+                      : "text-[#3E615B] hover:text-[#123B36]"
+                  }`}
+                >
+                  1. Core Details &amp; Schedule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCamera();
+                    setMissionStep(2);
+                  }}
+                  className={`py-2 px-3 rounded-full text-xs font-semibold transition cursor-pointer ${
+                    missionStep === 2
+                      ? "bg-[#123B36] text-white shadow-sm"
+                      : "text-[#3E615B] hover:text-[#123B36]"
+                  }`}
+                >
+                  2. Location &amp; Logistics
+                </button>
+              </div>
 
-                <textarea
-                  placeholder="Description"
-                  value={formData.description}
-                  onChange={(e) =>
-                    setFormData({ ...formData, description: e.target.value })
-                  }
-                  className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                  required
-                />
+              <form onSubmit={handleCreateMission} className="space-y-4">
+                <div className={missionStep === 1 ? "space-y-4" : "hidden"}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Mission Title *
+                    </label>
+                    <input
+                      placeholder="e.g. Yamuna Flood Medical Camp"
+                      value={formData.title}
+                      onChange={(e) =>
+                        setFormData({ ...formData, title: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Mission Category
+                    </label>
+                    <select
+                      value={formData.mission_category}
+                      onChange={(e) =>
+                        setFormData({ ...formData, mission_category: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    >
+                      {MISSION_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-                <input
-                  placeholder="Required Skills (e.g. medical, rescue)"
-                  value={formData.required_skills}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      required_skills: e.target.value,
-                    })
-                  }
-                  className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                  required
-                />
-
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    placeholder="District (e.g. Delhi)"
-                    value={formData.district}
+                <div>
+                  <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                    Description *
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Describe the situation and what needs to be done"
+                    value={formData.description}
                     onChange={(e) =>
-                      setFormData({ ...formData, district: e.target.value })
+                      setFormData({ ...formData, description: e.target.value })
                     }
-                    className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                  />
-                  <input
-                    placeholder="State (e.g. Delhi)"
-                    value={formData.state}
-                    onChange={(e) =>
-                      setFormData({ ...formData, state: e.target.value })
-                    }
-                    className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                    className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    required
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <select
-                    value={formData.urgency}
-                    onChange={(e) =>
-                      setFormData({ ...formData, urgency: e.target.value })
-                    }
-                    className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                  >
-                    <option value="low">Low Urgency</option>
-                    <option value="medium">Medium Urgency</option>
-                    <option value="high">High Urgency</option>
-                    <option value="critical">Critical Urgency</option>
-                  </select>
+                {/* STANDARDIZED SKILL CHIPS */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#123B36] mb-1.5">
+                    Required Skills * <span className="font-normal text-[#3E615B]">(select one or more)</span>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {SKILL_TAXONOMY.map((skill) => {
+                      const selected = formData.required_skills
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const isActive = selected.includes(skill);
+                      return (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => {
+                            const next = isActive
+                              ? selected.filter((s) => s !== skill)
+                              : [...selected, skill];
+                            setFormData({
+                              ...formData,
+                              required_skills: next.join(", "),
+                            });
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                            isActive
+                              ? "bg-[#123B36] text-white border-[#123B36]"
+                              : "bg-[#F8F7F4] text-[#3E615B] border-[#DCD8D0] hover:border-[#123B36]"
+                          }`}
+                        >
+                          {skill}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                  <input
-                    type="number"
-                    min={1}
-                    required={
-                      formData.urgency === "low" || formData.urgency === "medium"
-                    }
-                    placeholder={
-                      formData.urgency === "critical" || formData.urgency === "high"
-                        ? "People Required (optional)"
-                        : "People Required *"
-                    }
-                    value={formData.volunteers_required}
+                {/* URGENCY & VOLUNTEERS NEEDED */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Urgency Level *
+                    </label>
+                    <select
+                      value={formData.urgency}
+                      onChange={(e) =>
+                        setFormData({ ...formData, urgency: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    >
+                      <option value="low">Low Urgency</option>
+                      <option value="medium">Medium Urgency</option>
+                      <option value="high">High Urgency</option>
+                      <option value="critical">Critical Urgency</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Volunteers Needed{" "}
+                      {formData.urgency === "low" || formData.urgency === "medium" ? "*" : ""}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      required={
+                        formData.urgency === "low" || formData.urgency === "medium"
+                      }
+                      placeholder="e.g. 5"
+                      value={formData.volunteers_required}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          volunteers_required:
+                            e.target.value === "" ? "" : Number(e.target.value),
+                        })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                </div>
+
+                {/* SCHEDULE */}
+                <div className="bg-[#E4EEEA]/40 border border-[#A9CDB8]/60 rounded-2xl p-3.5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-[#123B36]">
+                      Mission Schedule
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#800020] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formData.is_immediate}
+                        onChange={(e) =>
+                          setFormData({ ...formData, is_immediate: e.target.checked })
+                        }
+                        className="accent-[#800020]"
+                      />
+                      Immediate / ASAP
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {!formData.is_immediate && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#3E615B] mb-1">
+                          Start Date &amp; Time
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={formData.start_datetime}
+                          onChange={(e) =>
+                            setFormData({ ...formData, start_datetime: e.target.value })
+                          }
+                          className="w-full p-2 bg-white border border-[#DCD8D0] rounded-xl outline-none text-xs text-[#1C1F1E]"
+                        />
+                      </div>
+                    )}
+                    <div className={formData.is_immediate ? "sm:col-span-2" : ""}>
+                      <label className="block text-[11px] font-semibold text-[#3E615B] mb-1">
+                        Estimated Duration
+                      </label>
+                      <input
+                        placeholder="e.g. 4 hours, Full day"
+                        value={formData.estimated_duration}
+                        onChange={(e) =>
+                          setFormData({ ...formData, estimated_duration: e.target.value })
+                        }
+                        className="w-full p-2 bg-white border border-[#DCD8D0] rounded-xl outline-none text-xs text-[#1C1F1E]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setMissionStep(2)}
+                    className="bg-[#123B36] hover:bg-[#3E8E7E] text-white px-6 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer"
+                  >
+                    Next: Location &amp; Logistics →
+                  </button>
+                </div>
+                </div>
+
+                <div className={missionStep === 2 ? "space-y-4" : "hidden"}>
+                {/* LOCATION & INTERACTIVE MAP PIN */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      District
+                    </label>
+                    <input
+                      placeholder="e.g. New Delhi"
+                      value={formData.district}
+                      onChange={(e) =>
+                        setFormData({ ...formData, district: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      State
+                    </label>
+                    <input
+                      placeholder="e.g. Delhi"
+                      value={formData.state}
+                      onChange={(e) =>
+                        setFormData({ ...formData, state: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                    Detailed Location Address
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Landmark, street, area"
+                    value={formData.address}
                     onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        volunteers_required:
-                          e.target.value === "" ? "" : Number(e.target.value),
-                      })
+                      setFormData({ ...formData, address: e.target.value })
                     }
-                    className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                    className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-[#123B36]">
+                      Pin Exact Location on Map
+                    </label>
+                    {formData.latitude != null && formData.longitude != null && (
+                      <span className="text-[11px] font-medium text-[#3E8E7E]">
+                        {formData.latitude.toFixed(4)}, {formData.longitude.toFixed(4)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-40 rounded-xl overflow-hidden border border-[#A9CDB8]">
+                    {missionStep === 2 && (
+                    <MapContainer
+                      center={[
+                        formData.latitude ?? 28.6139,
+                        formData.longitude ?? 77.209,
+                      ]}
+                      zoom={11}
+                      className="h-full w-full"
+                    >
+                      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                      <LocationPickerMarker
+                        position={
+                          formData.latitude != null && formData.longitude != null
+                            ? [formData.latitude, formData.longitude]
+                            : null
+                        }
+                        onPick={(lat, lng) =>
+                          setFormData({ ...formData, latitude: lat, longitude: lng })
+                        }
+                      />
+                    </MapContainer>
+                    )}
+                  </div>
+                </div>
+
+                {/* CONTACT PERSON & PHONE */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      On-Site Contact Person
+                    </label>
+                    <input
+                      placeholder="Name / role to ask for"
+                      value={formData.contact_name}
+                      onChange={(e) =>
+                        setFormData({ ...formData, contact_name: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Contact Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      placeholder="Contact Phone Number"
+                      value={formData.contact_phone}
+                      onChange={(e) =>
+                        setFormData({ ...formData, contact_phone: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                </div>
+
+                {/* TRANSPORT & LOGISTICS */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Transport Requirement
+                    </label>
+                    <select
+                      value={formData.transport_requirement}
+                      onChange={(e) =>
+                        setFormData({ ...formData, transport_requirement: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    >
+                      {TRANSPORT_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                      Equipment to Bring
+                    </label>
+                    <input
+                      placeholder="e.g. Flashlight, boots, ID proof"
+                      value={formData.equipment_needed}
+                      onChange={(e) =>
+                        setFormData({ ...formData, equipment_needed: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#123B36] mb-1">
+                    Safety &amp; Ground Notes
+                  </label>
+                  <input
+                    placeholder="e.g. Waterlogged area, night shift, PPE provided"
+                    value={formData.safety_notes}
+                    onChange={(e) =>
+                      setFormData({ ...formData, safety_notes: e.target.value })
+                    }
+                    className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
                   />
                 </div>
 
@@ -1076,9 +1548,25 @@ const NGODashboard = () => {
                   )}
                 </div>
 
-                <button className="w-full bg-[#1B4332] hover:bg-[#122E22] text-white py-3 rounded-xl font-semibold transition">
-                  Create Mission
-                </button>
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopCamera();
+                      setMissionStep(1);
+                    }}
+                    className="px-5 py-2.5 rounded-full border border-[#A9CDB8] text-[#123B36] hover:bg-[#E4EEEA] text-sm font-semibold transition cursor-pointer"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 bg-[#123B36] hover:bg-[#3E8E7E] text-white py-2.5 rounded-full text-sm font-semibold transition cursor-pointer"
+                  >
+                    Create Mission
+                  </button>
+                </div>
+                </div>
               </form>
             </Motion.div>
           </div>
@@ -1088,7 +1576,7 @@ const NGODashboard = () => {
       {/* ALLOCATION RESULT MODAL */}
       <AnimatePresence>
         {allocationResult && (
-          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-50">
+          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-[1200]">
             <Motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
@@ -1137,7 +1625,7 @@ const NGODashboard = () => {
       {/* MATCH PREVIEW MODAL */}
       <AnimatePresence>
         {matchPreview && (
-          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-50">
+          <div className="fixed inset-0 flex items-center justify-center bg-[#1C1F1E]/30 backdrop-blur-xs p-4 z-[1200]">
             <Motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
@@ -1198,7 +1686,7 @@ const NGODashboard = () => {
       {/* DISPATCH / QUICK DISPATCH MODAL */}
       <AnimatePresence>
         {dispatchModal && (
-          <div className="fixed inset-0 flex items-center justify-center bg-[#123B36]/35 backdrop-blur-xs p-4 z-50">
+          <div className="fixed inset-0 flex items-center justify-center bg-[#123B36]/35 backdrop-blur-xs p-4 z-[1200]">
             <Motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

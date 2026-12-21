@@ -18,6 +18,8 @@ class Resources(Base):
     unit = Column(String(50), nullable=False, default="units")
     batch_code = Column(String(100), nullable=True)
     expiry_date = Column(Date, nullable=True)
+    storage_hub = Column(String(200), nullable=True)
+    low_stock_threshold = Column(Integer, nullable=True)
     district = Column(String(100), nullable=True)
     state = Column(String(100), nullable=True)
     ngo_id = Column(Integer, ForeignKey("ngos.id"), nullable=True)

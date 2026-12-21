@@ -4,6 +4,7 @@ import { ArrowLeft, UserPlus } from "lucide-react";
 import {
   assignVolunteer,
   getRequests,
+  getVolunteerRecommendations,
   getVolunteers,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
@@ -18,8 +19,33 @@ function Volunteer() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
+  const [rankedMissions, setRankedMissions] = useState([]);
+
+  useEffect(() => {
+    if (!assignTarget) {
+      setRankedMissions([]);
+      return;
+    }
+    let active = true;
+    getVolunteerRecommendations(assignTarget.id)
+      .then((res) => {
+        if (!active) return;
+        const recs = Array.isArray(res?.data) ? res.data : [];
+        setRankedMissions(recs);
+        if (recs.length > 0) {
+          setSelectedRequestId(String(recs[0].id));
+        }
+      })
+      .catch(() => {
+        if (active) setRankedMissions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [assignTarget]);
   const [selectedRequestId, setSelectedRequestId] = useState("");
   const [filterAvailability, setFilterAvailability] = useState("all");
+  const [viewMode, setViewMode] = useState("grid");
 
   const fetchVolunteerPayload = async () => {
     const [volData, reqData] = await Promise.all([
@@ -127,11 +153,11 @@ function Volunteer() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
           <h2 className="text-3xl font-fraunces text-[#123B36]">
-            Volunteer <span className="text-[#800020]">Network</span>
+            Volunteer <span className="text-[#3E8E7E]">Network</span>
           </h2>
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <input
             type="text"
             placeholder="Search volunteers, skills..."
@@ -145,10 +171,35 @@ function Volunteer() {
             onChange={(e) => setFilterAvailability(e.target.value)}
             className="bg-white/85 border border-[#A9CDB8] px-4 py-2 rounded-full text-sm text-[#123B36] outline-none focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
           >
-            <option value="all">All</option>
+            <option value="all">All Statuses</option>
             <option value="available">Available</option>
             <option value="busy">Busy</option>
           </select>
+
+          <div className="inline-flex rounded-full border border-[#A9CDB8] bg-white/85 p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`px-3 py-1.5 rounded-full transition cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-[#123B36] text-white"
+                  : "text-[#3E615B] hover:text-[#123B36]"
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`px-3 py-1.5 rounded-full transition cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-[#123B36] text-white"
+                  : "text-[#3E615B] hover:text-[#123B36]"
+              }`}
+            >
+              Table
+            </button>
+          </div>
 
           <button
             onClick={() => navigate("/volunteer-register")}
@@ -160,10 +211,93 @@ function Volunteer() {
         </div>
       </div>
 
-      {/* GRID */}
+      {/* GRID / TABLE */}
       {filtered.length === 0 ? (
         <div className="bg-[#EFECE6] border border-[#DCD8D0] rounded-2xl p-6 text-[#5C6360]">
           No matching volunteers found.
+        </div>
+      ) : viewMode === "table" ? (
+        <div className="overflow-x-auto bg-white/90 border border-[#A9CDB8]/80 rounded-2xl shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#E4EEEA]/70 text-[11px] uppercase tracking-wider text-[#3E615B]">
+              <tr>
+                <th className="px-4 py-3">Volunteer</th>
+                <th className="px-4 py-3">Skills</th>
+                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Transport</th>
+                <th className="px-4 py-3">History</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E4EEEA]">
+              {filtered.map((v) => {
+                const activeCount = v.active_tasks || 0;
+                const completedCount = v.completed_tasks || 0;
+                const transportLabel =
+                  v.transport === "bike"
+                    ? "2-Wheeler"
+                    : v.transport === "car"
+                    ? "4-Wheeler"
+                    : v.transport === "van"
+                    ? "Van / Truck"
+                    : "Public / Foot";
+                return (
+                  <tr
+                    key={v.id}
+                    onClick={() => setSelected(v)}
+                    className="hover:bg-[#E4EEEA]/40 cursor-pointer transition"
+                  >
+                    <td className="px-4 py-3 font-semibold text-[#123B36]">
+                      {v.name || v.email || "Unnamed"}
+                      {v.phone && (
+                        <div className="text-[11px] font-normal text-[#3E615B]">
+                          {v.phone}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#3E615B]">
+                      {v.skills || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#3E615B]">
+                      {[v.district, v.state].filter(Boolean).join(", ") || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="px-2 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36] font-medium">
+                        {transportLabel}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#3E615B]">
+                      {completedCount} completed
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                          v.availability
+                            ? "bg-[#E3EDE8] text-[#1B4332]"
+                            : "bg-[#D96B43]/15 text-[#D96B43]"
+                        }`}
+                      >
+                        {v.availability ? "Available" : "Busy"} · {activeCount} active
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAssignTarget(v);
+                        }}
+                        disabled={!v.availability || Boolean(v.assigned_request_id)}
+                        className="text-xs bg-[#123B36] hover:bg-[#3E8E7E] text-white font-semibold disabled:bg-[#EFECE6] disabled:text-[#5C6360] px-3 py-1 rounded-full transition cursor-pointer"
+                      >
+                        {v.assigned_request_id ? "Assigned" : "Assign"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -172,59 +306,92 @@ function Volunteer() {
               .split(",")
               .map((s) => s.trim())
               .filter(Boolean);
+            const activeCount = v.active_tasks || 0;
+            const completedCount = v.completed_tasks || 0;
+            const transportLabel =
+              v.transport === "bike"
+                ? "2-Wheeler"
+                : v.transport === "car"
+                ? "4-Wheeler"
+                : v.transport === "van"
+                ? "Van / Truck"
+                : "Public / Foot";
 
             return (
               <div
                 key={v.id}
                 onClick={() => setSelected(v)}
-                className="cursor-pointer bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-6 hover:border-[#1B4332] transition shadow-sm"
+                className="cursor-pointer bg-white/90 border border-[#A9CDB8]/80 rounded-2xl p-6 hover:border-[#123B36] transition shadow-sm flex flex-col justify-between"
               >
-                <h3 className="text-lg font-bold text-[#1C1F1E]">
-                  {v.name || v.email || "Unnamed"}
-                </h3>
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-lg font-bold text-[#123B36]">
+                      {v.name || v.email || "Unnamed"}
+                    </h3>
+                    <span className="shrink-0 text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36] border border-[#A9CDB8]/60">
+                      {transportLabel}
+                    </span>
+                  </div>
 
-                <div className="flex flex-wrap gap-1.5 mt-3">
-                  {skillTags.length > 0 ? (
-                    skillTags.map((tag, idx) => (
-                      <span
-                        key={idx}
-                        className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3EDE8] text-[#1B4332] font-medium"
-                      >
-                        {tag}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-[#5C6360]">No skills listed</span>
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {skillTags.length > 0 ? (
+                      skillTags.map((tag, idx) => (
+                        <span
+                          key={idx}
+                          className="text-xs px-2.5 py-0.5 rounded-full bg-[#E3EDE8] text-[#1B4332] font-medium"
+                        >
+                          {tag}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-xs text-[#5C6360]">No skills listed</span>
+                    )}
+                  </div>
+
+                  {(v.district || v.state) && (
+                    <p className="text-[#3E615B] text-xs mt-2.5">
+                      {[v.district, v.state].filter(Boolean).join(", ")}
+                    </p>
                   )}
+
+                  <p className="text-[11px] font-medium text-[#3E8E7E] mt-1.5">
+                    Verified · {completedCount}{" "}
+                    {completedCount === 1 ? "mission" : "missions"} completed
+                  </p>
                 </div>
 
-                {(v.district || v.state) && (
-                  <p className="text-[#5C6360] text-xs mt-2">
-                    {[v.district, v.state].filter(Boolean).join(", ")}
-                  </p>
-                )}
-
-                <div className="mt-4 flex justify-between items-center">
+                <div className="mt-4 pt-3 border-t border-[#E4EEEA] flex justify-between items-center gap-2">
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-lg font-semibold ${
+                    className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
                       v.availability
                         ? "bg-[#E3EDE8] text-[#1B4332]"
                         : "bg-[#D96B43]/15 text-[#D96B43]"
                     }`}
                   >
-                    {v.availability ? "Available" : "Busy"}
+                    {v.availability ? "Available" : "Busy"} · {activeCount} active
                   </span>
 
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAssignTarget(v);
-                    }}
-                    disabled={!v.availability || Boolean(v.assigned_request_id)}
-                    className="text-xs bg-[#1B4332] hover:bg-[#122E22] text-white font-semibold disabled:bg-[#EFECE6] disabled:text-[#5C6360] px-3 py-1 rounded-lg transition"
-                  >
-                    {v.assigned_request_id ? "Assigned" : "Assign"}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(v);
+                      }}
+                      className="text-xs border border-[#A9CDB8] bg-white hover:bg-[#E4EEEA] text-[#123B36] font-semibold px-3 py-1 rounded-full transition cursor-pointer"
+                    >
+                      Details
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAssignTarget(v);
+                      }}
+                      disabled={!v.availability || Boolean(v.assigned_request_id)}
+                      className="text-xs bg-[#123B36] hover:bg-[#3E8E7E] text-white font-semibold disabled:bg-[#EFECE6] disabled:text-[#5C6360] px-3 py-1 rounded-full transition cursor-pointer"
+                    >
+                      {v.assigned_request_id ? "Assigned" : "Assign"}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -234,7 +401,7 @@ function Volunteer() {
 
       {/* DETAIL PANEL */}
       {selected && (
-        <div className="fixed right-0 top-0 h-full w-80 bg-[#FFFFFF] border-l border-[#DCD8D0] p-6 z-40 shadow-2xl">
+        <div className="fixed right-0 top-0 h-full w-80 bg-[#FFFFFF] border-l border-[#A9CDB8] p-6 z-[1200] shadow-2xl overflow-y-auto">
           <button
             onClick={() => setSelected(null)}
             className="text-sm text-[#5C6360] hover:text-[#1C1F1E] mb-4 font-medium"
@@ -281,15 +448,22 @@ function Volunteer() {
 
       {/* ASSIGN MODAL */}
       {assignTarget && (
-        <div className="fixed inset-0 bg-[#1C1F1E]/30 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-[#1C1F1E]/30 backdrop-blur-xs flex items-center justify-center p-4 z-[1200]">
           <form
             onSubmit={handleAssignSubmit}
-            className="bg-[#FFFFFF] border border-[#DCD8D0] rounded-2xl p-6 w-full max-w-md space-y-4 shadow-xl"
+            className="bg-[#FFFFFF] border border-[#A9CDB8] rounded-3xl p-6 w-full max-w-md space-y-4 shadow-xl"
           >
-            <h3 className="text-lg font-bold text-[#1C1F1E]">
-              Assign {assignTarget.name} to Mission
-            </h3>
-            {requests.length === 0 ? (
+            <div>
+              <h3 className="text-lg font-bold text-[#123B36]">
+                Assign {assignTarget.name} to Mission
+              </h3>
+              {rankedMissions.length > 0 && (
+                <p className="text-xs text-[#3E8E7E] mt-0.5">
+                  Sorted by skill, location, distance &amp; experience match
+                </p>
+              )}
+            </div>
+            {(rankedMissions.length > 0 ? rankedMissions : requests).length === 0 ? (
               <p className="text-sm text-[#5C6360]">
                 No pending or active missions available.
               </p>
@@ -297,11 +471,17 @@ function Volunteer() {
               <select
                 value={selectedRequestId}
                 onChange={(e) => setSelectedRequestId(e.target.value)}
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-sm text-[#1C1F1E] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-sm text-[#1C1F1E] focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
               >
-                {requests.map((r) => (
+                {(rankedMissions.length > 0 ? rankedMissions : requests).map((r) => (
                   <option key={r.id} value={r.id}>
                     #{r.id} — {r.title} ({r.urgency})
+                    {typeof r.recommendation_score === "number"
+                      ? ` • Score ${r.recommendation_score}`
+                      : ""}
+                    {typeof r.distance_km === "number"
+                      ? ` • ${r.distance_km} km`
+                      : ""}
                   </option>
                 ))}
               </select>
@@ -310,14 +490,14 @@ function Volunteer() {
               <button
                 type="button"
                 onClick={() => setAssignTarget(null)}
-                className="px-4 py-2 bg-[#EFECE6] border border-[#DCD8D0] rounded-xl text-sm font-medium text-[#1C1F1E]"
+                className="px-4 py-2 bg-[#EFECE6] border border-[#DCD8D0] rounded-full text-sm font-medium text-[#1C1F1E] cursor-pointer"
               >
                 Cancel
               </button>
-              {requests.length > 0 && (
+              {(rankedMissions.length > 0 ? rankedMissions : requests).length > 0 && (
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#1B4332] hover:bg-[#122E22] text-white rounded-xl text-sm font-semibold"
+                  className="px-5 py-2 bg-[#123B36] hover:bg-[#3E8E7E] text-white rounded-full text-sm font-semibold cursor-pointer"
                 >
                   Confirm Assign
                 </button>

@@ -43,14 +43,32 @@ def _ensure_resource_columns():
         with engine.begin() as conn:
             if "resources" in table_names:
                 existing = {col["name"] for col in inspector.get_columns("resources")}
-                if "batch_code" not in existing:
-                    conn.execute(text("ALTER TABLE resources ADD COLUMN batch_code VARCHAR(100) NULL"))
-                if "expiry_date" not in existing:
-                    conn.execute(text("ALTER TABLE resources ADD COLUMN expiry_date DATE NULL"))
+                for col_name, col_def in [
+                    ("batch_code", "VARCHAR(100) NULL"),
+                    ("expiry_date", "DATE NULL"),
+                    ("storage_hub", "VARCHAR(200) NULL"),
+                    ("low_stock_threshold", "INT NULL"),
+                ]:
+                    if col_name not in existing:
+                        conn.execute(text(f"ALTER TABLE resources ADD COLUMN {col_name} {col_def}"))
             if "ngo_requests" in table_names:
                 req_cols = {col["name"] for col in inspector.get_columns("ngo_requests")}
-                if "image_url" not in req_cols:
-                    conn.execute(text("ALTER TABLE ngo_requests ADD COLUMN image_url VARCHAR(500) NULL"))
+                extra_cols = [
+                    ("image_url", "VARCHAR(500) NULL"),
+                    ("address", "VARCHAR(500) NULL"),
+                    ("contact_name", "VARCHAR(150) NULL"),
+                    ("contact_phone", "VARCHAR(20) NULL"),
+                    ("mission_category", "VARCHAR(100) NULL"),
+                    ("start_datetime", "VARCHAR(50) NULL"),
+                    ("estimated_duration", "VARCHAR(100) NULL"),
+                    ("is_immediate", "BOOLEAN NOT NULL DEFAULT 1"),
+                    ("transport_requirement", "VARCHAR(100) NULL"),
+                    ("equipment_needed", "VARCHAR(500) NULL"),
+                    ("safety_notes", "TEXT NULL"),
+                ]
+                for col_name, col_def in extra_cols:
+                    if col_name not in req_cols:
+                        conn.execute(text(f"ALTER TABLE ngo_requests ADD COLUMN {col_name} {col_def}"))
     except Exception as exc:
         print(f"[schema] Warning ensuring resource columns: {exc}")
 

@@ -303,6 +303,17 @@ export const createResource = async (data) =>
     "Failed to add resource"
   );
 
+export const updateResource = async (resourceId, data) =>
+  requestJson(
+    `/resources/${resourceId}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+    "Failed to update resource"
+  );
+
 export const deleteResource = async (resourceId) =>
   requestJson(
     `/resources/${resourceId}`,

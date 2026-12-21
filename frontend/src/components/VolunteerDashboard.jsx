@@ -530,6 +530,16 @@ function VolunteerDashboard() {
                               : ""}
                           </p>
                         )}
+                        {rec.address && (
+                          <p className="text-xs text-[#3E615B] mt-0.5">
+                            <span className="font-semibold text-[#123B36]">Address:</span> {rec.address}
+                          </p>
+                        )}
+                        {rec.contact_phone && (
+                          <p className="text-xs text-[#123B36] font-medium mt-0.5">
+                            📞 {rec.contact_phone}
+                          </p>
+                        )}
                         <p
                           className={`text-xs mt-2 font-medium ${
                             isPriority ? "text-red-700" : "text-[#1B4332]"
@@ -703,6 +713,16 @@ function VolunteerDashboard() {
                             className={isPriority ? "text-red-500" : "text-[#1B4332]"}
                           />
                           {[ngo.district, ngo.state].filter(Boolean).join(", ")}
+                        </p>
+                      )}
+                      {ngo.address && (
+                        <p className="text-xs text-[#3E615B] mt-0.5">
+                          <span className="font-semibold text-[#123B36]">Address:</span> {ngo.address}
+                        </p>
+                      )}
+                      {ngo.contact_phone && (
+                        <p className="text-xs text-[#123B36] font-medium mt-0.5">
+                          📞 {ngo.contact_phone}
                         </p>
                       )}
                     </div>

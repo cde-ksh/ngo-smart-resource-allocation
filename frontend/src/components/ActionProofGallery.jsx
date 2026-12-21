@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { Camera } from "lucide-react";
+import { getFieldReports } from "../api/api";
+import NGOHeader from "./NGOHeader";
+
+function ActionProofGallery() {
+  const [fieldReports, setFieldReports] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getFieldReports()
+      .then((data) => {
+        if (!active) return;
+        setFieldReports(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
+      <NGOHeader />
+      <main className="max-w-7xl mx-auto p-6 space-y-6">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h1 className="text-3xl font-fraunces text-[#123B36] flex items-center gap-2.5">
+              <Camera size={26} className="text-[#3E8E7E]" />
+              Action Proof <span className="text-[#800020]">Gallery</span>
+            </h1>
+            <p className="text-sm text-[#3E615B] mt-1">
+              Verified field reports and impact proofs submitted by volunteers.
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white/85 border border-[#A9CDB8] text-[#123B36]">
+            {fieldReports.length} {fieldReports.length === 1 ? "Report" : "Reports"}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="bg-white/80 border border-[#A9CDB8]/80 rounded-2xl p-6 text-sm text-[#3E615B]">
+            Loading field reports...
+          </div>
+        ) : fieldReports.length === 0 ? (
+          <div className="bg-white/80 border border-[#A9CDB8]/80 rounded-2xl p-8 text-sm text-[#3E615B] text-center">
+            No field reports submitted yet. Reports submitted by volunteers will
+            appear here with impact verification details.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {fieldReports.map((rep) => (
+              <div
+                key={rep.id}
+                className="bg-white/90 border border-[#A9CDB8]/80 rounded-2xl p-5 space-y-2.5 shadow-[0_8px_24px_rgba(18,59,54,0.08)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-base font-bold text-[#123B36]">
+                    {rep.request_title || `Report #${rep.id}`}
+                  </span>
+                  {rep.proof_verified && (
+                    <span className="text-[10px] bg-[#E4EEEA] text-[#123B36] border border-[#A9CDB8] px-2.5 py-0.5 rounded-full font-bold uppercase">
+                      Verified
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#800020] font-semibold">
+                  Beneficiaries Helped: {rep.beneficiaries_helped}
+                </p>
+                {rep.proof_label && (
+                  <p className="text-xs font-medium text-[#123B36]">
+                    {rep.proof_label}
+                  </p>
+                )}
+                {rep.notes && (
+                  <p className="text-xs text-[#3E615B] leading-relaxed">
+                    {rep.notes}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default ActionProofGallery;

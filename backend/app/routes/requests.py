@@ -7,6 +7,8 @@ from app.models.field_reports import FieldReports
 from app.models.ngos import NGOs
 from app.models.requests import Requests
 from app.models.volunteers import Volunteers
+from app.models.assignments import VolunteerAssignments
+from app.models.resources import ResourceAllocations, RequestSupplyNeeds
 from app.schemas.requests import RequestCreate, RequestUpdate
 from app.database import get_db
 from app.services.fulfillment import mark_fulfilled
@@ -74,9 +76,10 @@ def create_requests(
             raise HTTPException(status_code=404, detail="NGO not found")
 
     if (data.get("latitude") is None or data.get("longitude") is None) and (
-        data.get("district") or data.get("state")
+        data.get("address") or data.get("district") or data.get("state")
     ):
-        full_address = f"{data.get('district') or ''}, {data.get('state') or ''}, India"
+        parts = [data.get("address") or "", data.get("district") or "", data.get("state") or "", "India"]
+        full_address = ", ".join(p.strip() for p in parts if p.strip())
         lat, lon = get_coordinates(full_address)
         if data.get("latitude") is None:
             data["latitude"] = lat
@@ -155,10 +158,19 @@ def delete_request(
             detail=f"request with id {id} is not found"
         )
 
-    # Unlink field reports and release assigned volunteers before deleting
+    # Unlink field reports, delete child records, and release assigned volunteers before deleting
     db.query(FieldReports).filter(FieldReports.request_id == id).update(
         {FieldReports.request_id: None}, synchronize_session=False
     )
+    db.query(VolunteerAssignments).filter(
+        VolunteerAssignments.request_id == id
+    ).delete(synchronize_session=False)
+    db.query(ResourceAllocations).filter(
+        ResourceAllocations.request_id == id
+    ).delete(synchronize_session=False)
+    db.query(RequestSupplyNeeds).filter(
+        RequestSupplyNeeds.request_id == id
+    ).delete(synchronize_session=False)
     assigned_volunteers = db.query(Volunteers).filter(
         Volunteers.assigned_request_id == id
     ).all()

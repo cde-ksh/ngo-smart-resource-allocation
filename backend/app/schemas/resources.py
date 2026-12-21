@@ -13,6 +13,8 @@ class ResourceCreate(BaseModel):
     unit: str = Field("units", min_length=1, max_length=50)
     batch_code: Optional[str] = Field(None, max_length=100)
     expiry_date: Optional[date] = None
+    storage_hub: Optional[str] = Field(None, max_length=200)
+    low_stock_threshold: Optional[int] = Field(None, ge=0)
     district: Optional[str] = None
     state: Optional[str] = None
     ngo_id: Optional[int] = None
@@ -25,6 +27,8 @@ class ResourceUpdate(BaseModel):
     unit: Optional[str] = Field(None, min_length=1, max_length=50)
     batch_code: Optional[str] = Field(None, max_length=100)
     expiry_date: Optional[date] = None
+    storage_hub: Optional[str] = Field(None, max_length=200)
+    low_stock_threshold: Optional[int] = Field(None, ge=0)
     district: Optional[str] = None
     state: Optional[str] = None
 
