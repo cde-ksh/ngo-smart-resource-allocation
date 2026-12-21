@@ -16,6 +16,7 @@ class RequestCreate(BaseModel):
     state: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    image_url: Optional[str] = Field(None, max_length=500)
     ngo_id: Optional[int] = None
 
     @model_validator(mode="after")
@@ -39,4 +40,5 @@ class RequestUpdate(BaseModel):
     longitude: Optional[float] = None
     status: Optional[RequestStatus] = None
     is_fulfilled: Optional[bool] = None
+    image_url: Optional[str] = Field(None, max_length=500)
     ngo_id: Optional[int] = None

@@ -138,6 +138,25 @@ export const searchRequests = async (query) =>
     "Failed to search requests"
   );
 
+export const getMediaUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  return `${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+};
+
+export const uploadRequestImage = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson(
+    "/requests/upload-image",
+    {
+      method: "POST",
+      body: formData,
+    },
+    "Failed to upload location image"
+  );
+};
+
 export const createRequest = async (data) =>
   requestJson(
     "/requests/",

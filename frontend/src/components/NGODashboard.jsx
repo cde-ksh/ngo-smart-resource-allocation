@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import {
@@ -18,6 +18,8 @@ import {
 import {
   getRequests,
   createRequest,
+  uploadRequestImage,
+  getMediaUrl,
   deleteRequest,
   allocateRequest,
   matchVolunteers,
@@ -43,6 +45,60 @@ const NGODashboard = () => {
   const storedNgo = getStoredNgo();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [missionImageFile, setMissionImageFile] = useState(null);
+  const [missionImagePreview, setMissionImagePreview] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      showToast("Camera access denied or unavailable on this device", "error");
+    }
+  };
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `location-${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        setMissionImageFile(file);
+        setMissionImagePreview(URL.createObjectURL(blob));
+        stopCamera();
+      },
+      "image/jpeg",
+      0.85
+    );
+  };
   const [missions, setMissions] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
   const [resources, setResources] = useState([]);
@@ -163,6 +219,12 @@ const NGODashboard = () => {
     e.preventDefault();
 
     try {
+      let imageUrl = null;
+      if (missionImageFile) {
+        const uploaded = await uploadRequestImage(missionImageFile);
+        imageUrl = uploaded?.image_url || null;
+      }
+
       await createRequest({
         ...formData,
         volunteers_required:
@@ -171,6 +233,7 @@ const NGODashboard = () => {
             : Number(formData.volunteers_required),
         district: formData.district || null,
         state: formData.state || null,
+        image_url: imageUrl,
         ngo_id: storedNgo?.id || null,
       });
 
@@ -185,6 +248,8 @@ const NGODashboard = () => {
         district: "",
         state: "",
       });
+      setMissionImageFile(null);
+      setMissionImagePreview("");
 
       setIsModalOpen(false);
       showToast("Mission created successfully", "success");
@@ -491,7 +556,18 @@ const NGODashboard = () => {
                 <tbody>
                   {filteredMissions.map((m) => (
                     <tr key={m.id} className="border-t border-[#DCD8D0] hover:bg-[#F8F7F4] transition">
-                      <td className="py-4 font-semibold text-[#1C1F1E]">{m.title}</td>
+                      <td className="py-4 font-semibold text-[#1C1F1E]">
+                        <div className="flex items-center gap-3">
+                          {m.image_url && (
+                            <img
+                              src={getMediaUrl(m.image_url)}
+                              alt={m.title}
+                              className="h-10 w-10 rounded-lg object-cover border border-[#DCD8D0] shrink-0"
+                            />
+                          )}
+                          <span>{m.title}</span>
+                        </div>
+                      </td>
                       <td className="text-[#5C6360] text-sm">
                         {[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}
                       </td>
@@ -832,7 +908,13 @@ const NGODashboard = () => {
             >
               <div className="flex justify-between items-center mb-4">
                 <h2 className="text-xl font-bold text-[#1C1F1E]">Create Mission</h2>
-                <button onClick={() => setIsModalOpen(false)} className="text-[#5C6360] hover:text-[#1C1F1E]">
+                <button
+                  onClick={() => {
+                    stopCamera();
+                    setIsModalOpen(false);
+                  }}
+                  className="text-[#5C6360] hover:text-[#1C1F1E]"
+                >
                   <X />
                 </button>
               </div>
@@ -919,12 +1001,79 @@ const NGODashboard = () => {
                     onChange={(e) =>
                       setFormData({
                         ...formData,
-                        volunteers_required: Number(e.target.value),
+                        volunteers_required:
+                          e.target.value === "" ? "" : Number(e.target.value),
                       })
                     }
                     className="w-full p-3 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                    required
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-[#3E615B]">
+                    Location Photo (optional, shared with volunteers)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        stopCamera();
+                        const file = e.target.files?.[0] || null;
+                        setMissionImageFile(file);
+                        setMissionImagePreview(file ? URL.createObjectURL(file) : "");
+                      }}
+                      className="flex-1 min-w-0 text-xs text-[#3E615B] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#E4EEEA] file:text-[#123B36] file:font-semibold hover:file:bg-[#A9CDB8]/50 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={cameraOpen ? stopCamera : startCamera}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#A9CDB8] bg-white hover:bg-[#E4EEEA] text-[#123B36] text-xs font-semibold transition cursor-pointer shrink-0"
+                    >
+                      <Camera size={14} />
+                      {cameraOpen ? "Close Camera" : "Take Photo"}
+                    </button>
+                  </div>
+
+                  {cameraOpen && (
+                    <div className="space-y-2">
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="w-full h-44 object-cover rounded-xl border border-[#A9CDB8] bg-black"
+                      />
+                      <button
+                        type="button"
+                        onClick={capturePhoto}
+                        className="w-full bg-[#123B36] hover:bg-[#3E8E7E] text-white py-2 rounded-full text-xs font-semibold transition cursor-pointer"
+                      >
+                        Capture Photo
+                      </button>
+                    </div>
+                  )}
+
+                  {missionImagePreview && !cameraOpen && (
+                    <div className="relative">
+                      <img
+                        src={missionImagePreview}
+                        alt="Location preview"
+                        className="w-full h-36 object-cover rounded-xl border border-[#A9CDB8]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMissionImageFile(null);
+                          setMissionImagePreview("");
+                        }}
+                        className="absolute top-2 right-2 bg-white/90 hover:bg-red-600 hover:text-white text-[#123B36] rounded-full p-1 shadow-sm transition cursor-pointer"
+                        title="Remove photo"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <button className="w-full bg-[#1B4332] hover:bg-[#122E22] text-white py-3 rounded-xl font-semibold transition">

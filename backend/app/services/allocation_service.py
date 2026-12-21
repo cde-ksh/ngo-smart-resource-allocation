@@ -521,6 +521,7 @@ def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
             "state": req.state,
             "latitude": req.latitude,
             "longitude": req.longitude,
+            "image_url": req.image_url,
             "urgency": req.urgency,
             "required_skills": req.required_skills,
             "volunteers_required": req.volunteers_required,

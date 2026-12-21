@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, status, Response, Depends
+import os
+import uuid
+from fastapi import APIRouter, HTTPException, status, Response, Depends, UploadFile, File
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 from app.models.field_reports import FieldReports
@@ -17,6 +19,42 @@ router = APIRouter(
     prefix="/requests",
     tags=["Requests"]
 )
+
+
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_IMAGE_BYTES = 50 * 1024 * 1024
+UPLOADS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "uploads",
+)
+
+
+@router.post("/upload-image")
+async def upload_request_image(
+    file: UploadFile = File(...),
+    _user: dict = Depends(require_role("ngo")),
+):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid image format. Allowed: JPG, JPEG, PNG, WEBP.",
+        )
+
+    content = await file.read()
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image must be 50 MB or smaller.",
+        )
+
+    os.makedirs(UPLOADS_DIR, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{ext}"
+    filepath = os.path.join(UPLOADS_DIR, filename)
+    with open(filepath, "wb") as f:
+        f.write(content)
+
+    return {"image_url": f"/uploads/{filename}"}
 
 
 # creating requests

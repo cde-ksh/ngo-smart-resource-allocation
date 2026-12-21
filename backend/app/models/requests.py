@@ -17,6 +17,7 @@ class Requests(Base):
     state = Column(String(100), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+    image_url = Column(String(500), nullable=True)
 
     urgency = Column(
         Enum("low", "medium", "high", "critical", name="urgency_levels"),

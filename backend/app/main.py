@@ -2,6 +2,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from app.utils.events import event_stream
 
 from sqlalchemy import inspect, text
@@ -38,14 +39,18 @@ Base.metadata.create_all(bind=engine)
 def _ensure_resource_columns():
     try:
         inspector = inspect(engine)
-        if "resources" not in inspector.get_table_names():
-            return
-        existing = {col["name"] for col in inspector.get_columns("resources")}
+        table_names = inspector.get_table_names()
         with engine.begin() as conn:
-            if "batch_code" not in existing:
-                conn.execute(text("ALTER TABLE resources ADD COLUMN batch_code VARCHAR(100) NULL"))
-            if "expiry_date" not in existing:
-                conn.execute(text("ALTER TABLE resources ADD COLUMN expiry_date DATE NULL"))
+            if "resources" in table_names:
+                existing = {col["name"] for col in inspector.get_columns("resources")}
+                if "batch_code" not in existing:
+                    conn.execute(text("ALTER TABLE resources ADD COLUMN batch_code VARCHAR(100) NULL"))
+                if "expiry_date" not in existing:
+                    conn.execute(text("ALTER TABLE resources ADD COLUMN expiry_date DATE NULL"))
+            if "ngo_requests" in table_names:
+                req_cols = {col["name"] for col in inspector.get_columns("ngo_requests")}
+                if "image_url" not in req_cols:
+                    conn.execute(text("ALTER TABLE ngo_requests ADD COLUMN image_url VARCHAR(500) NULL"))
     except Exception as exc:
         print(f"[schema] Warning ensuring resource columns: {exc}")
 
@@ -61,6 +66,10 @@ app = FastAPI(
     title="NGO Smart Resource Allocation API",
     version="1.0.0"
 )
+
+UPLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads")
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 
 # =====================================
 # CORS

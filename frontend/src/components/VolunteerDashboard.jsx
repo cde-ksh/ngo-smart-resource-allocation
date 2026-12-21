@@ -13,6 +13,7 @@ import "leaflet/dist/leaflet.css";
 import { MapRecenter } from "../utils/leafletSetup";
 import {
   assignVolunteer,
+  getMediaUrl,
   getNgos,
   getRequests,
   getStoredVolunteer,
@@ -482,6 +483,13 @@ function VolunteerDashboard() {
                       }`}
                     >
                       <div>
+                        {rec.image_url && (
+                          <img
+                            src={getMediaUrl(rec.image_url)}
+                            alt={rec.title}
+                            className="w-full h-32 object-cover rounded-lg mb-3 border border-[#DCD8D0]"
+                          />
+                        )}
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-bold text-[#1C1F1E] leading-snug">
                             {rec.title}
@@ -656,6 +664,13 @@ function VolunteerDashboard() {
                     }`}
                   >
                     <div>
+                      {ngo.image_url && (
+                        <img
+                          src={getMediaUrl(ngo.image_url)}
+                          alt={ngo.title || ngo.name}
+                          className="w-full h-36 object-cover rounded-xl mb-3 border border-[#DCD8D0]"
+                        />
+                      )}
                       <div className="flex items-start justify-between gap-2">
                         <p className="font-bold text-lg text-[#1C1F1E] leading-snug">
                           {ngo.title || ngo.name}
