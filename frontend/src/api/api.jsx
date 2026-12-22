@@ -69,6 +69,28 @@ export const getStoredVolunteerToken = () =>
   localStorage.getItem("impactsync_volunteer_token") ||
   localStorage.getItem("impactsync_token");
 
+export const revokeToken = async (role = null) => {
+  const token =
+    role === "ngo"
+      ? getStoredNgoToken()
+      : role === "volunteer"
+      ? getStoredVolunteerToken()
+      : getActiveToken();
+  if (!token) return;
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // Ignore network errors on logout; local session will still be cleared.
+  } finally {
+    if (role === "ngo" || role === "volunteer") {
+      setStoredToken(null, role);
+    }
+  }
+};
+
 export const subscribeToEvents = (onUpdate) => {
   if (typeof EventSource === "undefined") return () => {};
   const source = new EventSource(`${BASE_URL}/events`);

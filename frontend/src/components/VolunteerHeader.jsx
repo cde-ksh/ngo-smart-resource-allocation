@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   getStoredVolunteer,
+  revokeToken,
   setStoredVolunteer,
   updateVolunteer,
 } from "../api/api";
@@ -314,8 +315,9 @@ function VolunteerHeader({
                 <div className="border-t border-[#E4EEEA] py-1.5">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setMenuOpen(false);
+                      await revokeToken("volunteer");
                       setStoredVolunteer(null);
                       navigate("/");
                     }}

@@ -1,7 +1,10 @@
 import os
-from fastapi import FastAPI
+import threading
+import time
+from collections import defaultdict, deque
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from app.utils.events import event_stream
 
@@ -18,6 +21,7 @@ from app.models import resources as resources_model  # noqa: F401
 from app.models import assignments as assignments_model  # noqa: F401
 
 from app.routes import (
+    auth,
     volunteers,
     requests,
     allocation,
@@ -118,6 +122,37 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_RATE_LIMITED_PATHS = {
+    "/ngos/login",
+    "/ngos/register",
+    "/volunteers/login",
+    "/volunteers/",
+}
+_RATE_LIMIT_MAX = int(os.getenv("AUTH_RATE_LIMIT_MAX", "20"))
+_RATE_LIMIT_WINDOW = int(os.getenv("AUTH_RATE_LIMIT_WINDOW", "60"))
+_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+_rate_lock = threading.Lock()
+
+
+@app.middleware("http")
+async def auth_rate_limit_middleware(request: Request, call_next):
+    if request.method == "POST" and request.url.path in _RATE_LIMITED_PATHS:
+        client_ip = request.client.host if request.client else "unknown"
+        key = f"{client_ip}:{request.url.path}"
+        now = time.monotonic()
+        with _rate_lock:
+            bucket = _rate_buckets[key]
+            while bucket and now - bucket[0] > _RATE_LIMIT_WINDOW:
+                bucket.popleft()
+            if len(bucket) >= _RATE_LIMIT_MAX:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please try again shortly."},
+                )
+            bucket.append(now)
+    return await call_next(request)
+
+
 # =====================================
 # ROOT
 # =====================================
@@ -146,6 +181,7 @@ async def sse_events():
 # ROUTES
 # =====================================
 
+app.include_router(auth.router)
 app.include_router(volunteers.router)
 app.include_router(requests.router)
 app.include_router(allocation.router)

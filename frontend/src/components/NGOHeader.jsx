@@ -10,7 +10,7 @@ import {
   Type,
   User,
 } from "lucide-react";
-import { getMediaUrl, getStoredNgo, setStoredNgo } from "../api/api";
+import { getMediaUrl, getStoredNgo, revokeToken, setStoredNgo } from "../api/api";
 
 const APPEARANCE_KEY = "madad_appearance";
 const FONT_SIZE_KEY = "madad_font_size";
@@ -268,8 +268,9 @@ function NGOHeader({ onLaunchMission }) {
                 <div className="border-t border-[#E4EEEA] py-1.5">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setMenuOpen(false);
+                      await revokeToken("ngo");
                       setStoredNgo(null);
                       navigate("/");
                     }}

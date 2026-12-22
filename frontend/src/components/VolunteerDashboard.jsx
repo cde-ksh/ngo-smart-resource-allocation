@@ -561,7 +561,7 @@ function VolunteerDashboard() {
                             : "bg-[#1B4332] text-white hover:bg-[#143326]"
                         }`}
                       >
-                        {isJoined ? "Joined" : "Go to Disaster"}
+                        {isJoined ? "Joined" : "Go to Location"}
                       </button>
                     </div>
                   );

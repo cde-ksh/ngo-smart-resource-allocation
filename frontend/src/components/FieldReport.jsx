@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion as Motion } from "framer-motion";
-import { ArrowLeft, Send, CheckCircle } from "lucide-react";
+import { Send, CheckCircle, ChevronDown } from "lucide-react";
 import ImpactVerification from "./ImpactVerification";
 import VolunteerHeader from "./VolunteerHeader";
 import {
@@ -99,9 +99,11 @@ const FieldReport = () => {
           animate={{ opacity: 1, y: 0 }}
           className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-3xl p-8 shadow-sm transition-all duration-200 hover:bg-white/50 hover:shadow-lg"
         >
-          <h2 className="text-2xl font-fraunces font-bold mb-6 flex items-center text-[#123B36] underline decoration-[#3E8E7E] underline-offset-8">
-            Field Report
-          </h2>
+          <div className="border-b border-[#A9CDB8]/60 pb-3 mb-6">
+            <h2 className="text-2xl font-fraunces font-bold text-[#123B36]">
+              Field Report
+            </h2>
+          </div>
 
           {error && (
             <div className="mb-4 rounded-xl border border-[#D96B43]/40 bg-[#D96B43]/10 px-4 py-3 text-xs text-[#D96B43] font-medium">
@@ -127,25 +129,31 @@ const FieldReport = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-                <label className="text-[10px] font-bold text-[#5C6360] uppercase block mb-1.5">
+                <label className="text-[11px] font-bold text-[#3E615B] uppercase tracking-wider block mb-1.5">
                   Mission / Request
                 </label>
-                <select
-                  value={selectedRequestId}
-                  onChange={(e) => setSelectedRequestId(e.target.value)}
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 px-4 outline-none text-sm text-[#1C1F1E] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                >
-                  <option value="">General Field Report</option>
-                  {requests.map((req) => (
-                    <option key={req.id} value={req.id}>
-                      #{req.id} — {req.title} ({req.status})
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    value={selectedRequestId}
+                    onChange={(e) => setSelectedRequestId(e.target.value)}
+                    className="w-full appearance-none bg-white/75 border border-[#A9CDB8] rounded-xl py-3 pl-4 pr-10 outline-none text-sm text-[#123B36] focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition cursor-pointer"
+                  >
+                    <option value="">General Field Report</option>
+                    {requests.map((req) => (
+                      <option key={req.id} value={req.id}>
+                        #{req.id} — {req.title} ({req.status})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3E615B]"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-[#5C6360] uppercase block mb-1.5">
+                <label className="text-[11px] font-bold text-[#3E615B] uppercase tracking-wider block mb-1.5">
                   Beneficiaries Helped
                 </label>
                 <input
@@ -154,7 +162,7 @@ const FieldReport = () => {
                   value={beneficiaries}
                   onChange={(e) => setBeneficiaries(e.target.value)}
                   placeholder="No. of people helped"
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 px-4 outline-none text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                  className="w-full bg-white/75 border border-[#A9CDB8] rounded-xl py-3 px-4 outline-none text-sm text-[#123B36] placeholder:text-[#3E615B]/60 focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition"
                   required
                 />
               </div>

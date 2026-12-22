@@ -3,7 +3,9 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
+import uuid
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,11 +13,22 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 SECRET_KEY = os.getenv("APP_SECRET_KEY", "impact-sync-dev-secret-key").encode("utf-8")
 _bearer_scheme = HTTPBearer(auto_error=False)
 
+# In-memory revoked token store: {jti: expiry_timestamp}
+_revoked_tokens: dict[str, int] = {}
+_revoked_lock = threading.Lock()
+
+
+def _prune_revoked_tokens(now: int) -> None:
+    expired = [jti for jti, exp in _revoked_tokens.items() if exp < now]
+    for jti in expired:
+        _revoked_tokens.pop(jti, None)
+
 
 def create_access_token(subject_id: int, role: str, ttl_seconds: int = 86400 * 7) -> str:
     payload = {
         "sub": subject_id,
         "role": role,
+        "jti": uuid.uuid4().hex,
         "exp": int(time.time()) + ttl_seconds,
     }
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -32,11 +45,37 @@ def verify_access_token(token: str) -> Optional[dict]:
             return None
         padded = b64 + "=" * (-len(b64) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-        if payload.get("exp", 0) < int(time.time()):
+        now = int(time.time())
+        if payload.get("exp", 0) < now:
             return None
+        jti = payload.get("jti")
+        if jti:
+            with _revoked_lock:
+                _prune_revoked_tokens(now)
+                if jti in _revoked_tokens:
+                    return None
         return payload
     except Exception:
         return None
+
+
+def revoke_access_token(token: str) -> bool:
+    payload = verify_access_token(token)
+    if not payload:
+        return False
+    jti = payload.get("jti")
+    exp = int(payload.get("exp", int(time.time())))
+    if not jti:
+        return False
+    with _revoked_lock:
+        _prune_revoked_tokens(int(time.time()))
+        _revoked_tokens[jti] = exp
+    return True
+
+
+def clear_revoked_tokens() -> None:
+    with _revoked_lock:
+        _revoked_tokens.clear()
 
 
 def get_current_user(

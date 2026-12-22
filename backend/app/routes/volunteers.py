@@ -15,6 +15,28 @@ from app.utils.auth import create_access_token, require_role
 from app.services.allocation_service import recommend_requests_for_volunteer
 
 
+def _serialize_volunteer(v: Volunteers, include_contact: bool) -> dict:
+    return {
+        "id": v.id,
+        "name": v.name,
+        "phone": v.phone if include_contact else None,
+        "email": v.email if include_contact else None,
+        "address": v.address if include_contact else None,
+        "skills": v.skills,
+        "role": v.role,
+        "availability": v.availability,
+        "registered": v.registered,
+        "state": v.state,
+        "district": v.district,
+        "transport": v.transport,
+        "latitude": v.latitude,
+        "longitude": v.longitude,
+        "active_tasks": v.active_tasks,
+        "completed_tasks": v.completed_tasks,
+        "assigned_request_id": v.assigned_request_id,
+    }
+
+
 router = APIRouter(
     prefix="/volunteers",
     tags=["Volunteers"]
@@ -83,18 +105,30 @@ def login_volunteer(payload: VolunteerLoginRequest, db: Session = Depends(get_db
 
 # ---------------- GET ALL ---------------- #
 @router.get("/")
-def get_all_volunteers(db: Session = Depends(get_db)):
+def get_all_volunteers(
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
     volunteers = db.query(Volunteers).all()
+    is_ngo = user.get("role") == "ngo"
+    user_sub = user.get("sub")
 
     return {
         "status": "success",
-        "data": volunteers
+        "data": [
+            _serialize_volunteer(v, include_contact=is_ngo or v.id == user_sub)
+            for v in volunteers
+        ],
     }
 
 
 # ---------------- GET BY ID ---------------- #
 @router.get("/{id}")
-def get_volunteer(id: int, db: Session = Depends(get_db)):
+def get_volunteer(
+    id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
     volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
 
     if not volunteer:
@@ -103,15 +137,25 @@ def get_volunteer(id: int, db: Session = Depends(get_db)):
             detail=f"Volunteer with id {id} not found"
         )
 
+    include_contact = user.get("role") == "ngo" or user.get("sub") == volunteer.id
     return {
         "status": "success",
-        "data": volunteer
+        "data": _serialize_volunteer(volunteer, include_contact=include_contact),
     }
 
 
 # ---------------- ASSIGNMENTS ---------------- #
 @router.get("/{id}/assignments")
-def get_volunteer_assignments(id: int, db: Session = Depends(get_db)):
+def get_volunteer_assignments(
+    id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    if user.get("role") == "volunteer" and user.get("sub") != id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only view your own assignments",
+        )
     volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
     if not volunteer:
         raise HTTPException(
@@ -129,7 +173,16 @@ def get_volunteer_assignments(id: int, db: Session = Depends(get_db)):
 
 # ---------------- RECOMMENDATIONS ---------------- #
 @router.get("/{id}/recommendations")
-def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
+def get_volunteer_recommendations(
+    id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    if user.get("role") == "volunteer" and user.get("sub") != id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only view your own recommendations",
+        )
     recommendations = recommend_requests_for_volunteer(id, db)
     if recommendations is None:
         raise HTTPException(
@@ -242,38 +295,4 @@ def update_volunteer(
         "status": "success",
         "token": create_access_token(volunteer.id, "volunteer"),
         "data": volunteer
-    }
-
-
-# ---------------- ASSIGNMENTS ---------------- #
-@router.get("/{id}/assignments")
-def get_volunteer_assignments(id: int, db: Session = Depends(get_db)):
-    volunteer = db.query(Volunteers).filter(Volunteers.id == id).first()
-    if not volunteer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Volunteer with id {id} not found",
-        )
-    rows = (
-        db.query(VolunteerAssignments)
-        .filter(VolunteerAssignments.volunteer_id == id)
-        .order_by(VolunteerAssignments.assigned_at.desc())
-        .all()
-    )
-    return {"status": "success", "data": rows}
-
-
-# ---------------- RECOMMENDATIONS ---------------- #
-@router.get("/{id}/recommendations")
-def get_volunteer_recommendations(id: int, db: Session = Depends(get_db)):
-    recommendations = recommend_requests_for_volunteer(id, db)
-    if recommendations is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Volunteer with id {id} not found"
-        )
-
-    return {
-        "status": "success",
-        "data": recommendations
     }

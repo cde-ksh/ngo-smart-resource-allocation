@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from math import radians, sin, cos, sqrt, atan2
 from fastapi import HTTPException
@@ -10,27 +11,42 @@ from app.services.data_loader import population_map, rainfall_map
 
 
 # =====================================
-# CONFIG
+# CONFIG (configurable via env vars)
 # =====================================
 
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
 WEIGHTS = {
-    "skill": 10,
-    "distance": 1,
-    "experience": 3,
-    "workload": 5,
-    "population": 1,
-    "rainfall": 1,
+    "skill": _env_float("WEIGHT_SKILL", 10),
+    "distance": _env_float("WEIGHT_DISTANCE", 1),
+    "experience": _env_float("WEIGHT_EXPERIENCE", 3),
+    "workload": _env_float("WEIGHT_WORKLOAD", 5),
+    "population": _env_float("WEIGHT_POPULATION", 1),
+    "rainfall": _env_float("WEIGHT_RAINFALL", 1),
 }
 
 URGENCY_WEIGHT = {
-    "low": 1,
-    "medium": 1.5,
-    "high": 2,
-    "critical": 3,
+    "low": _env_float("URGENCY_LOW", 1),
+    "medium": _env_float("URGENCY_MEDIUM", 1.5),
+    "high": _env_float("URGENCY_HIGH", 2),
+    "critical": _env_float("URGENCY_CRITICAL", 3),
 }
 
-MAX_DISTANCE = 50  # KM
-MAX_TASKS = 3
+MATCH_WEIGHTS = {
+    "skill": _env_float("MATCH_WEIGHT_SKILL", 50),
+    "availability": _env_float("MATCH_WEIGHT_AVAILABILITY", 20),
+    "distance": _env_float("MATCH_WEIGHT_DISTANCE", 0.6),
+    "transport": _env_float("MATCH_WEIGHT_TRANSPORT", 15),
+    "workload": _env_float("MATCH_WEIGHT_WORKLOAD", 10),
+}
+
+MAX_DISTANCE = _env_float("MAX_DISTANCE_KM", 50)  # KM
+MAX_TASKS = int(_env_float("MAX_TASKS_PER_VOLUNTEER", 3))
 
 
 # =====================================
