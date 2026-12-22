@@ -395,6 +395,19 @@ FIELD REPORT APIs
 export const getFieldReports = async () =>
   requestJson("/field-reports/", {}, "Failed to fetch field reports");
 
+export const uploadFieldReportImage = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson(
+    "/field-reports/upload-image",
+    {
+      method: "POST",
+      body: formData,
+    },
+    "Failed to upload proof photo"
+  );
+};
+
 export const createFieldReport = async (payload) =>
   requestJson(
     "/field-reports/",

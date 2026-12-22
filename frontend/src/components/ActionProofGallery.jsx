@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Camera } from "lucide-react";
-import { getFieldReports } from "../api/api";
+import { Camera, MapPin } from "lucide-react";
+import { getFieldReports, getMediaUrl } from "../api/api";
 import NGOHeader from "./NGOHeader";
 
 function ActionProofGallery() {
@@ -71,9 +71,24 @@ function ActionProofGallery() {
                 <p className="text-xs text-[#800020] font-semibold">
                   Beneficiaries Helped: {rep.beneficiaries_helped}
                 </p>
+                {rep.proof_image_url && (
+                  <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#A9CDB8]/70 bg-white/60">
+                    <img
+                      src={getMediaUrl(rep.proof_image_url)}
+                      alt={rep.proof_label || "Field proof photo"}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
                 {rep.proof_label && (
                   <p className="text-xs font-medium text-[#123B36]">
                     {rep.proof_label}
+                  </p>
+                )}
+                {rep.latitude != null && rep.longitude != null && (
+                  <p className="text-[11px] font-mono text-[#3E615B] flex items-center gap-1">
+                    <MapPin size={11} className="text-[#3E8E7E]" />
+                    {Number(rep.latitude).toFixed(4)}, {Number(rep.longitude).toFixed(4)}
                   </p>
                 )}
                 {rep.notes && (

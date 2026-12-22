@@ -16,6 +16,7 @@ class FieldReports(Base):
     notes = Column(Text, nullable=True)
     proof_verified = Column(Boolean, nullable=False, default=False)
     proof_label = Column(String(255), nullable=True)
+    proof_image_url = Column(String(500), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     submitted_at = Column(TIMESTAMP, nullable=False, server_default=func.now())

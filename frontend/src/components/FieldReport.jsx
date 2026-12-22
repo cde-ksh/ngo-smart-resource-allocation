@@ -20,8 +20,9 @@ const FieldReport = () => {
   const [verification, setVerification] = useState({
     verified: false,
     proof_label: "",
-    latitude: 28.6139,
-    longitude: 77.209,
+    proof_image_url: "",
+    latitude: null,
+    longitude: null,
   });
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -70,6 +71,7 @@ const FieldReport = () => {
         notes: notes || null,
         proof_verified: verification.verified,
         proof_label: verification.proof_label || null,
+        proof_image_url: verification.proof_image_url || null,
         latitude: verification.latitude,
         longitude: verification.longitude,
         mark_completed: markCompleted && Boolean(selectedRequestId),
@@ -83,6 +85,10 @@ const FieldReport = () => {
     }
   };
 
+  const selectedMission = requests.find(
+    (r) => String(r.id) === String(selectedRequestId)
+  );
+
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <VolunteerHeader />
@@ -91,9 +97,9 @@ const FieldReport = () => {
         <Motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-[#FFFFFF] border border-[#DCD8D0] rounded-3xl p-8 shadow-sm"
+          className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-3xl p-8 shadow-sm transition-all duration-200 hover:bg-white/50 hover:shadow-lg"
         >
-          <h2 className="text-2xl font-bold mb-6 flex items-center text-[#1C1F1E] underline decoration-[#1B4332] underline-offset-8">
+          <h2 className="text-2xl font-fraunces font-bold mb-6 flex items-center text-[#123B36] underline decoration-[#3E8E7E] underline-offset-8">
             Field Report
           </h2>
 
@@ -162,13 +168,19 @@ const FieldReport = () => {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Summary of supplies distributed or situation on ground..."
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 px-4 outline-none text-sm text-[#1C1F1E] placeholder:text-[#5C6360] focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                  className="w-full bg-white/75 border border-[#A9CDB8] rounded-xl py-3 px-4 outline-none text-sm text-[#123B36] placeholder:text-[#3E615B]/60 focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 resize-none"
                 />
               </div>
 
               <ImpactVerification
-                verified={verification.verified}
                 onVerified={(data) => setVerification(data)}
+                defaultLat={selectedMission?.latitude ?? null}
+                defaultLng={selectedMission?.longitude ?? null}
+                fallbackLocationLabel={
+                  selectedMission?.title
+                    ? `"${selectedMission.title}"`
+                    : "the selected mission"
+                }
               />
 
               {selectedRequestId && (

@@ -9,6 +9,7 @@ class FieldReportCreate(BaseModel):
     notes: Optional[str] = None
     proof_verified: bool = False
     proof_label: Optional[str] = None
+    proof_image_url: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     mark_completed: bool = False

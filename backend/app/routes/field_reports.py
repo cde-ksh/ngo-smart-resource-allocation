@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import os
+import uuid
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -14,6 +16,34 @@ router = APIRouter(
     prefix="/field-reports",
     tags=["Field Reports"],
 )
+
+
+@router.post("/upload-image")
+async def upload_field_report_image(
+    file: UploadFile = File(...),
+    _user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid image format. Allowed: JPG, JPEG, PNG, WEBP.",
+        )
+    content = await file.read()
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image must be 50 MB or smaller.",
+        )
+    uploads_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "uploads",
+    )
+    os.makedirs(uploads_dir, exist_ok=True)
+    filename = f"proof-{uuid.uuid4().hex}{ext}"
+    with open(os.path.join(uploads_dir, filename), "wb") as f:
+        f.write(content)
+    return {"proof_image_url": f"/uploads/{filename}"}
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -40,6 +70,7 @@ def create_field_report(
         notes=payload.notes,
         proof_verified=payload.proof_verified,
         proof_label=payload.proof_label,
+        proof_image_url=payload.proof_image_url,
         latitude=payload.latitude,
         longitude=payload.longitude,
     )
@@ -79,6 +110,7 @@ def list_field_reports(db: Session = Depends(get_db)):
             "notes": report.notes,
             "proof_verified": report.proof_verified,
             "proof_label": report.proof_label,
+            "proof_image_url": report.proof_image_url,
             "latitude": report.latitude,
             "longitude": report.longitude,
             "submitted_at": report.submitted_at,
