@@ -1,6 +1,7 @@
-import os
+import csv
 import json
-import pandas as pd
+import os
+from collections import defaultdict
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -16,8 +17,18 @@ if os.path.exists(file_path):
 rainfall_path = os.path.join(BASE_DIR, "data", "rainfall.csv")
 rainfall_map = {}
 if os.path.exists(rainfall_path):
-    rainfall_df = pd.read_csv(rainfall_path)
-    rainfall_df["District"] = rainfall_df["District"].astype(str).str.strip().str.lower()
-    rainfall_df["Avg_rainfall"] = pd.to_numeric(rainfall_df["Avg_rainfall"], errors="coerce")
-    rainfall_grouped = rainfall_df.dropna(subset=["Avg_rainfall"]).groupby("District")["Avg_rainfall"].mean()
-    rainfall_map = rainfall_grouped.to_dict()
+    sums = defaultdict(float)
+    counts = defaultdict(int)
+    with open(rainfall_path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            district = (row.get("District") or "").strip().lower()
+            raw_val = row.get("Avg_rainfall")
+            if not district or raw_val is None:
+                continue
+            try:
+                val = float(raw_val)
+            except ValueError:
+                continue
+            sums[district] += val
+            counts[district] += 1
+    rainfall_map = {d: sums[d] / counts[d] for d in sums}
