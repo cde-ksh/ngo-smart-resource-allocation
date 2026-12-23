@@ -282,12 +282,7 @@ def get_resource_recommendations(
     resource_id: int,
     db: Session = Depends(get_db),
 ):
-    item = (
-        db.query(Resources)
-        .filter(Resources.id == resource_id)
-        .with_for_update()
-        .first()
-    )
+    item = db.query(Resources).filter(Resources.id == resource_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Resource not found")
 
@@ -333,11 +328,16 @@ def add_request_supply_need(
     request_id: int,
     payload: SupplyNeedCreate,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     req = db.query(Requests).filter(Requests.id == request_id).first()
     if not req:
         raise HTTPException(status_code=404, detail="Request not found")
+    if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update supply needs for requests created by your NGO",
+        )
 
     existing = (
         db.query(RequestSupplyNeeds)

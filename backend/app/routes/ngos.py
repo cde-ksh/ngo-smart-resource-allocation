@@ -11,6 +11,14 @@ from app.database import get_db
 from app.models.ngos import NGOs
 from app.schemas.ngos import NGORegister, NGOLogin, NGOUpdate, NGOOut
 from app.utils.auth import create_access_token, require_role
+from app.utils.uploads import save_validated_image
+
+
+def _serialize_ngo(ngo: NGOs, include_email: bool) -> NGOOut:
+    out = NGOOut.model_validate(ngo)
+    if not include_email:
+        out.email = None
+    return out
 
 router = APIRouter(
     prefix="/ngos",
@@ -77,8 +85,16 @@ def login_ngo(payload: NGOLogin, db: Session = Depends(get_db)):
 
 
 @router.get("/", response_model=list[NGOOut])
-def list_ngos(db: Session = Depends(get_db)):
-    return db.query(NGOs).all()
+def list_ngos(
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
+    is_ngo = user.get("role") == "ngo"
+    user_sub = user.get("sub")
+    return [
+        _serialize_ngo(ngo, include_email=is_ngo and ngo.id == user_sub)
+        for ngo in db.query(NGOs).all()
+    ]
 
 
 @router.post("/upload-image")
@@ -86,27 +102,8 @@ async def upload_ngo_image(
     file: UploadFile = File(...),
     _user: dict = Depends(require_role("ngo")),
 ):
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image format. Allowed: JPG, JPEG, PNG, WEBP.",
-        )
-    content = await file.read()
-    if len(content) > 50 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Image must be 50 MB or smaller.",
-        )
-    uploads_dir = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        "uploads",
-    )
-    os.makedirs(uploads_dir, exist_ok=True)
-    filename = f"ngo-{uuid.uuid4().hex}{ext}"
-    with open(os.path.join(uploads_dir, filename), "wb") as f:
-        f.write(content)
-    return {"logo_url": f"/uploads/{filename}"}
+    logo_url = await save_validated_image(file, prefix="ngo")
+    return {"logo_url": logo_url}
 
 
 @router.put("/{ngo_id}", response_model=NGOOut)
@@ -116,6 +113,11 @@ def update_ngo(
     db: Session = Depends(get_db),
     user: dict = Depends(require_role("ngo")),
 ):
+    if user.get("sub") != ngo_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update your own NGO profile",
+        )
     ngo = db.query(NGOs).filter(NGOs.id == ngo_id).first()
     if not ngo:
         raise HTTPException(status_code=404, detail="NGO not found")
@@ -137,11 +139,16 @@ def update_ngo(
 
 
 @router.get("/{ngo_id}", response_model=NGOOut)
-def get_ngo(ngo_id: int, db: Session = Depends(get_db)):
+def get_ngo(
+    ngo_id: int,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo", "volunteer")),
+):
     ngo = db.query(NGOs).filter(NGOs.id == ngo_id).first()
     if not ngo:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="NGO not found",
         )
-    return ngo
+    include_email = user.get("role") == "ngo" and user.get("sub") == ngo.id
+    return _serialize_ngo(ngo, include_email=include_email)

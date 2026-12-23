@@ -15,6 +15,7 @@ from app.services.fulfillment import mark_fulfilled
 from app.utils.geocode import get_coordinates
 from app.utils.events import broadcast_event
 from app.utils.auth import require_role
+from app.utils.uploads import save_validated_image
 
 
 router = APIRouter(
@@ -23,40 +24,13 @@ router = APIRouter(
 )
 
 
-ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
-MAX_IMAGE_BYTES = 50 * 1024 * 1024
-UPLOADS_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "uploads",
-)
-
-
 @router.post("/upload-image")
 async def upload_request_image(
     file: UploadFile = File(...),
     _user: dict = Depends(require_role("ngo")),
 ):
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in ALLOWED_IMAGE_EXTS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image format. Allowed: JPG, JPEG, PNG, WEBP.",
-        )
-
-    content = await file.read()
-    if len(content) > MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Image must be 50 MB or smaller.",
-        )
-
-    os.makedirs(UPLOADS_DIR, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}{ext}"
-    filepath = os.path.join(UPLOADS_DIR, filename)
-    with open(filepath, "wb") as f:
-        f.write(content)
-
-    return {"image_url": f"/uploads/{filename}"}
+    image_url = await save_validated_image(file)
+    return {"image_url": image_url}
 
 
 # creating requests
@@ -64,9 +38,10 @@ async def upload_request_image(
 def create_requests(
     request: RequestCreate,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     data = request.model_dump()
+    data["ngo_id"] = user.get("sub")
     if data.get("volunteers_required") is None:
         data["volunteers_required"] = 5 if data.get("urgency") == "critical" else 3
 
@@ -149,7 +124,7 @@ def get_request(id: int, db: Session = Depends(get_db)):
 def delete_request(
     id: int,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     request = db.query(Requests).filter(Requests.id == id).first()
     if not request:
@@ -157,8 +132,19 @@ def delete_request(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"request with id {id} is not found"
         )
+    if request.ngo_id is not None and request.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify requests created by your NGO",
+        )
 
-    # Unlink field reports, delete child records, and release assigned volunteers before deleting
+    # Unlink field reports, release all affected volunteers, then delete child records
+    active_assignments = db.query(VolunteerAssignments).filter(
+        VolunteerAssignments.request_id == id,
+        VolunteerAssignments.status == "active",
+    ).all()
+    affected_volunteer_ids = {row.volunteer_id for row in active_assignments}
+
     db.query(FieldReports).filter(FieldReports.request_id == id).update(
         {FieldReports.request_id: None}, synchronize_session=False
     )
@@ -171,14 +157,25 @@ def delete_request(
     db.query(RequestSupplyNeeds).filter(
         RequestSupplyNeeds.request_id == id
     ).delete(synchronize_session=False)
+
     assigned_volunteers = db.query(Volunteers).filter(
-        Volunteers.assigned_request_id == id
+        (Volunteers.assigned_request_id == id)
+        | (Volunteers.id.in_(affected_volunteer_ids) if affected_volunteer_ids else False)
     ).all()
     for volunteer in assigned_volunteers:
-        volunteer.assigned_request_id = None
         if (volunteer.active_tasks or 0) > 0:
             volunteer.active_tasks = volunteer.active_tasks - 1
         volunteer.availability = True
+        next_active = (
+            db.query(VolunteerAssignments)
+            .filter(
+                VolunteerAssignments.volunteer_id == volunteer.id,
+                VolunteerAssignments.status == "active",
+                VolunteerAssignments.request_id != id,
+            )
+            .first()
+        )
+        volunteer.assigned_request_id = next_active.request_id if next_active else None
 
     db.delete(request)
     db.commit()
@@ -192,7 +189,7 @@ def update_request(
     id: int,
     updated_request: RequestUpdate,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     request = db.query(Requests).filter(
         Requests.id == id
@@ -203,10 +200,17 @@ def update_request(
             status_code=404,
             detail="Request not found"
         )
+    if request.ngo_id is not None and request.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify requests created by your NGO",
+        )
 
     update_data = updated_request.model_dump(
         exclude_unset=True
     )
+    # Prevent reassigning mission ownership to another NGO
+    update_data.pop("ngo_id", None)
 
     if update_data.get("ngo_id") is not None:
         ngo = db.query(NGOs).filter(NGOs.id == update_data["ngo_id"]).first()

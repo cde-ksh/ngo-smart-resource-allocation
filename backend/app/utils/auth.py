@@ -3,14 +3,38 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import threading
 import time
 import uuid
+import warnings
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-SECRET_KEY = os.getenv("APP_SECRET_KEY", "impact-sync-dev-secret-key").encode("utf-8")
+_env_secret = os.getenv("APP_SECRET_KEY")
+if _env_secret:
+    SECRET_KEY = _env_secret.encode("utf-8")
+elif os.getenv("APP_ENV", "").lower() == "production":
+    raise RuntimeError("APP_SECRET_KEY must be set in production")
+else:
+    _secret_file = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        ".secret_key",
+    )
+    if os.path.exists(_secret_file):
+        with open(_secret_file, "r", encoding="utf-8") as f:
+            SECRET_KEY = f.read().strip().encode("utf-8")
+    else:
+        warnings.warn(
+            "APP_SECRET_KEY is not set; generating a local dev secret key in backend/.secret_key.",
+            RuntimeWarning,
+            stacklevel=1,
+        )
+        _generated = secrets.token_urlsafe(32)
+        with open(_secret_file, "w", encoding="utf-8") as f:
+            f.write(_generated)
+        SECRET_KEY = _generated.encode("utf-8")
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 # In-memory revoked token store: {jti: expiry_timestamp}

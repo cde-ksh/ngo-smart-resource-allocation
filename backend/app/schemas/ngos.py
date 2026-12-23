@@ -26,7 +26,7 @@ class NGOUpdate(BaseModel):
 class NGOOut(BaseModel):
     id: int
     organization_name: str
-    email: str
+    email: Optional[str] = None
     location: Optional[str] = None
     website: Optional[str] = None
     logo_url: Optional[str] = None
