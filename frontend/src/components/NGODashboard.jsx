@@ -413,9 +413,13 @@ const NGODashboard = () => {
   const handleAllocate = async (mission) => {
     try {
       const matches = await matchVolunteers(mission.id);
-      const candidates = Array.isArray(matches) ? matches : [];
+      const candidates = (Array.isArray(matches) ? matches : []).filter(
+        (c) =>
+          c?.volunteer?.availability &&
+          c?.volunteer?.assigned_request_id == null
+      );
       if (candidates.length === 0) {
-        showToast("No suitable volunteers found for this mission", "info");
+        showToast("No available volunteers remaining for this mission", "info");
         return;
       }
 
@@ -799,9 +803,14 @@ const NGODashboard = () => {
                           )}
                         </div>
                         <p className="text-[11px] text-[#3E615B] font-medium">
-                          Team needed:{" "}
+                          Allocated:{" "}
                           <strong className="text-[#123B36]">
-                            {m.volunteers_required || 1}
+                            {
+                              volunteers.filter(
+                                (v) => v.assigned_request_id === m.id
+                              ).length
+                            }{" "}
+                            / {m.volunteers_required || 1}
                           </strong>
                         </p>
                       </td>

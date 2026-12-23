@@ -60,13 +60,9 @@ const VolunteerLogin = () => {
     setError("");
     setSubmitting(true);
     try {
-      const res = await getVolunteers();
-      const firstVol = res?.data?.[0];
-      if (firstVol) {
-        if (firstVol.email) {
-          await loginVolunteer({ email: firstVol.email });
-        }
-        setStoredVolunteer(firstVol);
+      const res = await loginVolunteer({ email: "aarav.sharma@volunteer.org" });
+      if (res?.data) {
+        setStoredVolunteer(res.data);
       }
       navigate("/volunteer-dashboard");
     } catch (err) {
