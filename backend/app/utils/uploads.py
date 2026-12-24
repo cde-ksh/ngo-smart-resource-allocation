@@ -5,9 +5,13 @@ from fastapi import HTTPException, UploadFile, status
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_IMAGE_BYTES = 50 * 1024 * 1024
 CHUNK_SIZE = 1024 * 1024  # 1 MB chunks
-UPLOADS_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "uploads",
+UPLOADS_DIR = (
+    "/tmp/uploads"
+    if os.getenv("VERCEL")
+    else os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "uploads",
+    )
 )
 
 
