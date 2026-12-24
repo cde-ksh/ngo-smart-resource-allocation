@@ -94,8 +94,18 @@ seed_database_if_empty()
 
 app = FastAPI(
     title="NGO Smart Resource Allocation API",
-    version="1.0.0"
+    version="1.0.0",
 )
+
+
+@app.middleware("http")
+async def strip_api_prefix_middleware(request: Request, call_next):
+    path = request.scope.get("path", "")
+    if path == "/api":
+        request.scope["path"] = "/"
+    elif path.startswith("/api/"):
+        request.scope["path"] = path[4:]
+    return await call_next(request)
 
 UPLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
