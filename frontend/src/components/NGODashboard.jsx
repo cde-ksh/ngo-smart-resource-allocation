@@ -865,7 +865,7 @@ const NGODashboard = () => {
                           {m.status}
                         </span>
                       </td>
-                      <td>
+                      <td className="py-4 pr-4 align-top">
                         <div className="flex items-center gap-2">
                           {m.status !== "completed" && m.status !== "cancelled" && (
                             <>
