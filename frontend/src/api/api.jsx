@@ -150,15 +150,19 @@ REQUEST APIs
 ====================================
 */
 
-export const getRequests = async () =>
-  requestJson("/requests/", {}, "Failed to fetch requests");
+export const getRequests = async (ngoId = null) => {
+  const qs = ngoId != null ? `?ngo_id=${encodeURIComponent(ngoId)}` : "";
+  return requestJson(`/requests/${qs}`, {}, "Failed to fetch requests");
+};
 
-export const searchRequests = async (query) =>
-  requestJson(
-    `/requests/search/?q=${encodeURIComponent(query)}`,
+export const searchRequests = async (query, ngoId = null) => {
+  const ngoParam = ngoId != null ? `&ngo_id=${encodeURIComponent(ngoId)}` : "";
+  return requestJson(
+    `/requests/search/?q=${encodeURIComponent(query)}${ngoParam}`,
     {},
     "Failed to search requests"
   );
+};
 
 export const getMediaUrl = (path) => {
   if (!path) return "";

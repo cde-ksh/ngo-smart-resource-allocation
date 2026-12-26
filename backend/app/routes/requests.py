@@ -81,14 +81,16 @@ def _urgency_order():
     )
 
 
-# get all requests (prioritized by urgency)
+# get all requests (prioritized by urgency; optionally filtered by ngo_id)
 @router.get("/")
-def get_requests(db: Session = Depends(get_db)):
-    requests = (
-        db.query(Requests)
-        .order_by(_urgency_order(), Requests.requested_at.desc())
-        .all()
-    )
+def get_requests(
+    ngo_id: int | None = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(Requests)
+    if ngo_id is not None:
+        query = query.filter(Requests.ngo_id == ngo_id)
+    requests = query.order_by(_urgency_order(), Requests.requested_at.desc()).all()
     return requests
 
 
@@ -96,14 +98,13 @@ def get_requests(db: Session = Depends(get_db)):
 @router.get("/search/")
 def search_requests(
     q: str = "",
+    ngo_id: int | None = None,
     db: Session = Depends(get_db)
 ):
-    results = (
-        db.query(Requests)
-        .filter(Requests.title.ilike(f"%{q}%"))
-        .order_by(_urgency_order(), Requests.requested_at.desc())
-        .all()
-    )
+    query = db.query(Requests).filter(Requests.title.ilike(f"%{q}%"))
+    if ngo_id is not None:
+        query = query.filter(Requests.ngo_id == ngo_id)
+    results = query.order_by(_urgency_order(), Requests.requested_at.desc()).all()
 
     return results
 

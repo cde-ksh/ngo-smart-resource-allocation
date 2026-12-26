@@ -258,19 +258,28 @@ const NGODashboard = () => {
   });
 
   const fetchDashboardPayload = async () => {
+    const activeNgoId = getStoredNgo()?.id;
     const [reqData, reportData, volData, resData] = await Promise.allSettled([
-      getRequests(),
+      activeNgoId != null ? getRequests(activeNgoId) : Promise.resolve([]),
       getFieldReports(),
       getVolunteers(),
       getResources(),
     ]);
+    const rawMissions =
+      reqData.status === "fulfilled"
+        ? Array.isArray(reqData.value?.data || reqData.value)
+          ? reqData.value?.data || reqData.value
+          : []
+        : null;
+    const ownMissions =
+      rawMissions === null
+        ? null
+        : activeNgoId != null
+        ? rawMissions.filter((m) => Number(m.ngo_id) === Number(activeNgoId))
+        : [];
+
     return {
-      missions:
-        reqData.status === "fulfilled"
-          ? Array.isArray(reqData.value?.data || reqData.value)
-            ? reqData.value?.data || reqData.value
-            : []
-          : null,
+      missions: ownMissions,
       reports:
         reportData.status === "fulfilled"
           ? Array.isArray(reportData.value)
