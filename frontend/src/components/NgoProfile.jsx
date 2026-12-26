@@ -46,9 +46,10 @@ const NGOProfile = () => {
 
     const loadProfile = async () => {
       try {
+        const activeNgoId = getStoredNgo()?.id || (id ? Number(id) : null);
         const [ngoRes, reqRes, repRes] = await Promise.allSettled([
           getNgoById(id || 1),
-          getRequests(),
+          activeNgoId != null ? getRequests(activeNgoId) : Promise.resolve([]),
           getFieldReports(),
         ]);
 

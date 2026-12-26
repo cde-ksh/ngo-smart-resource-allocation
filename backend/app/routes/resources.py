@@ -281,6 +281,7 @@ def allocate_resource_to_request(
 def get_resource_recommendations(
     resource_id: int,
     db: Session = Depends(get_db),
+    user: dict = Depends(require_role("ngo")),
 ):
     item = db.query(Resources).filter(Resources.id == resource_id).first()
     if not item:
@@ -289,6 +290,7 @@ def get_resource_recommendations(
     open_requests = (
         db.query(Requests)
         .filter(
+            Requests.ngo_id == user.get("sub"),
             Requests.status.notin_(["completed", "cancelled"]),
             Requests.is_fulfilled == False,
         )

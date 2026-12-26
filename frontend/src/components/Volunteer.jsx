@@ -4,6 +4,7 @@ import { ArrowLeft, UserPlus } from "lucide-react";
 import {
   assignVolunteer,
   getRequests,
+  getStoredNgo,
   getVolunteerRecommendations,
   getVolunteers,
 } from "../api/api";
@@ -30,7 +31,12 @@ function Volunteer() {
     getVolunteerRecommendations(assignTarget.id)
       .then((res) => {
         if (!active) return;
-        const recs = Array.isArray(res?.data) ? res.data : [];
+        const activeNgoId = getStoredNgo()?.id;
+        const allRecs = Array.isArray(res?.data) ? res.data : [];
+        const recs =
+          activeNgoId != null
+            ? allRecs.filter((r) => Number(r.ngo_id) === Number(activeNgoId))
+            : [];
         setRankedMissions(recs);
         if (recs.length > 0) {
           setSelectedRequestId(String(recs[0].id));
@@ -48,9 +54,10 @@ function Volunteer() {
   const [viewMode, setViewMode] = useState("grid");
 
   const fetchVolunteerPayload = async () => {
+    const activeNgoId = getStoredNgo()?.id;
     const [volData, reqData] = await Promise.all([
       getVolunteers(),
-      getRequests(),
+      activeNgoId != null ? getRequests(activeNgoId) : Promise.resolve([]),
     ]);
     const list = volData?.data || volData?.["Volunteer Data"] || volData || [];
     const openReqs = (Array.isArray(reqData) ? reqData : []).filter(
