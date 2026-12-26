@@ -26,7 +26,7 @@ function ActionProofGallery() {
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <NGOHeader />
-      <main className="max-w-7xl mx-auto p-6 space-y-6">
+      <main className="relative z-10 max-w-7xl mx-auto p-6 space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-3xl font-fraunces text-[#123B36] flex items-center gap-2.5">

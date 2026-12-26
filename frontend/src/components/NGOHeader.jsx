@@ -11,6 +11,7 @@ import {
   User,
 } from "lucide-react";
 import { getMediaUrl, getStoredNgo, revokeToken, setStoredNgo } from "../api/api";
+import ngoBg from "../assets/ngo-bg.jpg";
 
 const APPEARANCE_KEY = "madad_appearance";
 const FONT_SIZE_KEY = "madad_font_size";
@@ -98,7 +99,13 @@ function NGOHeader({ onLaunchMission }) {
     .join("");
 
   return (
-    <header className="sticky top-0 z-[1100] bg-[#E4EEEA]/95 backdrop-blur-sm border-b border-[#A9CDB8]">
+    <>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 bg-cover bg-center opacity-25 pointer-events-none z-0"
+        style={{ backgroundImage: `url(${ngoBg})` }}
+      />
+      <header className="sticky top-0 z-[1100] bg-[#E4EEEA]/90 backdrop-blur-sm border-b border-[#A9CDB8]">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3.5 grid grid-cols-3 items-center">
         <div className="hidden sm:flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#3E8E7E]">
           <span className="w-2 h-2 rounded-full bg-[#123B36]" />
@@ -332,6 +339,7 @@ function NGOHeader({ onLaunchMission }) {
         </nav>
       </div>
     </header>
+    </>
   );
 }
 

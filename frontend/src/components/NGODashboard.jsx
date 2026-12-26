@@ -651,7 +651,7 @@ const NGODashboard = () => {
       <NGOHeader onLaunchMission={() => setIsModalOpen(true)} />
 
       {/* MAIN CONTENT */}
-      <main className="max-w-7xl mx-auto p-6 space-y-6">
+      <main className="relative z-10 max-w-7xl mx-auto p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
             <p className="text-sm sm:text-base text-[#3E615B]">
@@ -720,7 +720,7 @@ const NGODashboard = () => {
               {searchTerm.trim() ? "No matching missions found." : "No active missions."}
             </div>
           ) : (
-            <div className="overflow-x-auto bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-4 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] custom-scrollbar">
+            <div className="overflow-x-auto bg-white/50 backdrop-blur-md border border-white/75 rounded-2xl p-4 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] custom-scrollbar">
               <table className="w-full min-w-[960px] text-left">
                 <thead>
                   <tr className="text-[#3E615B] text-[11px] uppercase tracking-wider">

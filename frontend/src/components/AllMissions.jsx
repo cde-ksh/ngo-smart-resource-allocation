@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDownNarrowWide,
+  ArrowUpWideNarrow,
   Building2,
   Clock,
   Globe,
@@ -19,11 +21,100 @@ const URGENCY_OPTIONS = [
   { value: "low", label: "Low" },
 ];
 
-function RoundedDropdown({ value, options, onChange }) {
+const SORT_OPTIONS = [
+  { value: "urgency", label: "Urgency" },
+  { value: "members", label: "Members Required" },
+  { value: "hours", label: "Hours" },
+  { value: "status", label: "Status" },
+  { value: "distance", label: "Distance" },
+];
+
+const URGENCY_RANK = { critical: 1, high: 2, medium: 3, low: 4 };
+const STATUS_RANK = { pending: 1, assigned: 2, in_progress: 3, completed: 4, cancelled: 5 };
+
+const URGENCY_BADGE = {
+  critical: "bg-red-600 text-white",
+  high: "bg-red-500 text-white",
+  medium: "bg-[#3E8E7E]/15 text-[#123B36] border border-[#A9CDB8]",
+  low: "bg-white/70 text-[#3E615B] border border-[#A9CDB8]",
+};
+
+const CITY_COORDS = {
+  "new delhi": [28.6139, 77.209],
+  delhi: [28.6139, 77.209],
+  "east delhi": [28.6279, 77.2947],
+  "old delhi": [28.6562, 77.2305],
+  noida: [28.5355, 77.391],
+  gurugram: [28.4595, 77.0266],
+  gurgaon: [28.4595, 77.0266],
+  faridabad: [28.4089, 77.3178],
+  ghaziabad: [28.6692, 77.4538],
+  mumbai: [19.076, 72.8777],
+  pune: [18.5204, 73.8567],
+  bengaluru: [12.9716, 77.5946],
+  bangalore: [12.9716, 77.5946],
+  chennai: [13.0827, 80.2707],
+  kolkata: [22.5726, 88.3639],
+  hyderabad: [17.385, 78.4867],
+  ahmedabad: [23.0225, 72.5714],
+  jaipur: [26.9124, 75.7873],
+  lucknow: [26.8467, 80.9462],
+  patna: [25.5941, 85.1376],
+  bhopal: [23.2599, 77.4126],
+  chandigarh: [30.7333, 76.7794],
+  kochi: [9.9312, 76.2673],
+  guwahati: [26.1445, 91.7362],
+  india: [20.5937, 78.9629],
+};
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  if ([lat1, lon1, lat2, lon2].some((v) => v == null || Number.isNaN(Number(v)))) {
+    return null;
+  }
+  const toRad = (deg) => (Number(deg) * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(Number(lat2) - Number(lat1));
+  const dLon = toRad(Number(lon2) - Number(lon1));
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function lookupCityCoords(text) {
+  if (!text) return null;
+  const lower = String(text).toLowerCase();
+  for (const [key, coords] of Object.entries(CITY_COORDS)) {
+    if (lower.includes(key)) return { lat: coords[0], lng: coords[1] };
+  }
+  return null;
+}
+
+function parseDurationHours(raw) {
+  if (!raw) return Infinity;
+  const text = String(raw).toLowerCase().trim();
+  const match = text.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return Infinity;
+  const value = parseFloat(match[1]);
+  if (text.includes("day")) return value * 24;
+  if (text.includes("min")) return value / 60;
+  return value;
+}
+
+function RoundedDropdown({
+  value,
+  options,
+  onChange,
+  minWidth = "148px",
+  placeholder = "",
+  sortDir = null,
+  onSortSelect = null,
+}) {
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
   const ref = useRef(null);
-  const activeOption = options.find((o) => o.value === value) || options[0];
+  const activeOption =
+    options.find((o) => o.value === value) || (placeholder ? null : options[0]);
 
   useEffect(() => {
     const close = (e) => {
@@ -36,7 +127,7 @@ function RoundedDropdown({ value, options, onChange }) {
   const toggleOpen = () => {
     if (!open && ref.current) {
       const rect = ref.current.getBoundingClientRect();
-      const needed = Math.min(options.length * 38 + 12, 260);
+      const needed = Math.min(options.length * 40 + 12, 280);
       const spaceBelow = window.innerHeight - rect.bottom;
       const spaceAbove = rect.top;
       setOpenUp(spaceBelow < needed && spaceAbove > spaceBelow);
@@ -49,61 +140,86 @@ function RoundedDropdown({ value, options, onChange }) {
       <button
         type="button"
         onClick={toggleOpen}
-        className="min-w-[148px] px-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm font-medium text-[#123B36] flex items-center justify-between gap-3 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition cursor-pointer"
+        style={{ minWidth }}
+        className="px-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm font-medium text-[#123B36] flex items-center justify-between gap-2.5 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition cursor-pointer"
       >
-        <span className="truncate">{activeOption?.label}</span>
+        <span className="truncate">{activeOption?.label || placeholder}</span>
         <span
-          className={`text-[10px] transition-transform ${open ? "rotate-180" : ""}`}
+          className={`text-[10px] transition-transform shrink-0 ${open ? "rotate-180" : ""}`}
         >
           ▼
         </span>
       </button>
       {open && (
         <ul
-          className={`absolute left-0 right-0 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-64 py-1 ${
+          className={`absolute left-0 right-0 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-72 py-1 ${
             openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
           }`}
         >
-          {options.map((opt) => (
-            <li key={opt.value}>
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full px-3.5 py-2 text-left text-sm flex items-center justify-between transition cursor-pointer ${
-                  opt.value === value
-                    ? "bg-[#E4EEEA] text-[#123B36] font-semibold"
-                    : "text-[#3E615B] hover:bg-[#E4EEEA]/60"
-                }`}
-              >
-                <span>{opt.label}</span>
-                {opt.value === value && <span className="text-xs">✓</span>}
-              </button>
-            </li>
-          ))}
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <li key={opt.value}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onSortSelect) {
+                      onSortSelect(
+                        opt.value,
+                        isSelected && sortDir === "asc" ? "desc" : "asc"
+                      );
+                    } else {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }
+                  }}
+                  title={
+                    onSortSelect && isSelected
+                      ? sortDir === "desc"
+                        ? "Sorted bottom to top (click to flip)"
+                        : "Sorted top to bottom (click to flip)"
+                      : undefined
+                  }
+                  className={`w-full px-3.5 py-2.5 text-sm flex items-center justify-between gap-2 transition cursor-pointer ${
+                    isSelected
+                      ? "bg-[#E4EEEA] text-[#123B36] font-semibold"
+                      : "text-[#3E615B] hover:bg-[#E4EEEA]/60"
+                  }`}
+                >
+                  <span className="whitespace-nowrap">{opt.label}</span>
+                  {onSortSelect
+                    ? isSelected && (
+                        <span className="shrink-0 text-[#123B36]">
+                          {sortDir === "desc" ? (
+                            <ArrowUpWideNarrow size={15} />
+                          ) : (
+                            <ArrowDownNarrowWide size={15} />
+                          )}
+                        </span>
+                      )
+                    : isSelected && <span className="text-xs">✓</span>}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-const URGENCY_BADGE = {
-  critical: "bg-red-600 text-white",
-  high: "bg-red-500 text-white",
-  medium: "bg-[#3E8E7E]/15 text-[#123B36] border border-[#A9CDB8]",
-  low: "bg-white/70 text-[#3E615B] border border-[#A9CDB8]",
-};
-
 function AllMissions() {
   const [missions, setMissions] = useState([]);
   const [ngoMap, setNgoMap] = useState({});
+  const [ngoCoords, setNgoCoords] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [urgencyFilter, setUrgencyFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("");
+  const [sortDir, setSortDir] = useState("asc");
 
-  const activeNgoId = getStoredNgo()?.id;
+  const storedNgo = getStoredNgo();
+  const activeNgoId = storedNgo?.id;
 
   useEffect(() => {
     let active = true;
@@ -129,6 +245,44 @@ function AllMissions() {
           map[n.id] = n.organization_name;
         });
         setNgoMap(map);
+
+        const currentNgo = ngos.find((n) => Number(n.id) === Number(activeNgoId));
+        const locStr = currentNgo?.location || storedNgo?.location || "";
+        const localCoords = lookupCityCoords(locStr);
+        if (localCoords) {
+          setNgoCoords(localCoords);
+        } else if (locStr) {
+          const cacheKey = `madad_ngo_geo_${locStr.toLowerCase().trim()}`;
+          try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+            if (cached?.lat != null && cached?.lng != null) {
+              setNgoCoords(cached);
+              return;
+            }
+          } catch {
+            // ignore cache parse errors
+          }
+          fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+              locStr
+            )}`
+          )
+            .then((r) => r.json())
+            .then((rows) => {
+              if (!active || !Array.isArray(rows) || !rows[0]) return;
+              const next = {
+                lat: parseFloat(rows[0].lat),
+                lng: parseFloat(rows[0].lon),
+              };
+              setNgoCoords(next);
+              try {
+                localStorage.setItem(cacheKey, JSON.stringify(next));
+              } catch {
+                // ignore storage errors
+              }
+            })
+            .catch(() => {});
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -137,11 +291,32 @@ function AllMissions() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeNgoId, storedNgo?.location]);
+
+  const enriched = useMemo(() => {
+    return missions.map((m) => {
+      let mLat = m.latitude;
+      let mLng = m.longitude;
+      if (mLat == null || mLng == null) {
+        const fallback = lookupCityCoords([m.district, m.state].filter(Boolean).join(", "));
+        if (fallback) {
+          mLat = fallback.lat;
+          mLng = fallback.lng;
+        }
+      }
+      const dist =
+        ngoCoords != null ? haversineKm(ngoCoords.lat, ngoCoords.lng, mLat, mLng) : null;
+      return {
+        ...m,
+        _distanceKm: dist,
+        _hours: parseDurationHours(m.estimated_duration),
+      };
+    });
+  }, [missions, ngoCoords]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return missions.filter((m) => {
+    const list = enriched.filter((m) => {
       if (urgencyFilter !== "all" && (m.urgency || "").toLowerCase() !== urgencyFilter) {
         return false;
       }
@@ -156,12 +331,37 @@ function AllMissions() {
         ngoName.includes(q)
       );
     });
-  }, [missions, ngoMap, search, urgencyFilter]);
+
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === "members") {
+        cmp = (Number(a.volunteers_required) || 1) - (Number(b.volunteers_required) || 1);
+      } else if (sortBy === "hours") {
+        cmp = a._hours - b._hours;
+      } else if (sortBy === "status") {
+        const ra = STATUS_RANK[(a.status || "pending").toLowerCase()] || 99;
+        const rb = STATUS_RANK[(b.status || "pending").toLowerCase()] || 99;
+        cmp = ra - rb;
+      } else if (sortBy === "distance") {
+        const da = a._distanceKm != null ? a._distanceKm : Infinity;
+        const db = b._distanceKm != null ? b._distanceKm : Infinity;
+        cmp = da - db;
+      } else {
+        // default: urgency
+        const ua = URGENCY_RANK[(a.urgency || "medium").toLowerCase()] || 99;
+        const ub = URGENCY_RANK[(b.urgency || "medium").toLowerCase()] || 99;
+        cmp = ua - ub;
+      }
+      return sortDir === "desc" ? -cmp : cmp;
+    });
+
+    return list;
+  }, [enriched, ngoMap, search, urgencyFilter, sortBy, sortDir]);
 
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <NGOHeader />
-      <main className="max-w-7xl mx-auto p-6 space-y-6">
+      <main className="relative z-10 max-w-7xl mx-auto p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-fraunces text-[#123B36] flex items-center gap-2.5">
@@ -184,7 +384,7 @@ function AllMissions() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search mission, NGO, or city..."
-                className="pl-9 pr-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm text-[#123B36] placeholder-[#3E615B]/70 focus:outline-none focus:border-[#3E8E7E] w-64"
+                className="pl-9 pr-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm text-[#123B36] placeholder-[#3E615B]/70 focus:outline-none focus:border-[#3E8E7E] w-60"
               />
             </div>
 
@@ -193,6 +393,37 @@ function AllMissions() {
               options={URGENCY_OPTIONS}
               onChange={setUrgencyFilter}
             />
+
+            <div className="flex items-center gap-1.5">
+              <RoundedDropdown
+                value={sortBy}
+                options={SORT_OPTIONS}
+                onChange={setSortBy}
+                placeholder="Sort by"
+                sortDir={sortDir}
+                onSortSelect={(val, dir) => {
+                  setSortBy(val);
+                  setSortDir(dir);
+                }}
+                minWidth="190px"
+              />
+              <button
+                type="button"
+                onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+                title={
+                  sortDir === "asc"
+                    ? "Order: Top to Bottom (click to reverse)"
+                    : "Order: Bottom to Top (click to reverse)"
+                }
+                className="p-2 rounded-full bg-white/80 hover:bg-white border border-[#A9CDB8] text-[#123B36] transition cursor-pointer shrink-0"
+              >
+                {sortDir === "asc" ? (
+                  <ArrowDownNarrowWide size={16} />
+                ) : (
+                  <ArrowUpWideNarrow size={16} />
+                )}
+              </button>
+            </div>
 
             <span className="text-xs font-semibold px-3 py-2 rounded-full bg-white/85 border border-[#A9CDB8] text-[#123B36]">
               {filtered.length} {filtered.length === 1 ? "Mission" : "Missions"}
@@ -265,17 +496,29 @@ function AllMissions() {
                   </div>
 
                   <div className="pt-3 border-t border-[#A9CDB8]/50 space-y-1.5 text-xs text-[#3E615B]">
-                    <p className="flex items-center gap-1.5">
-                      <MapPin size={12} className="text-[#3E8E7E] shrink-0" />
-                      <span className="truncate">
-                        {[m.district, m.state].filter(Boolean).join(", ") || "Location TBD"}
-                      </span>
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 min-w-0">
+                        <MapPin size={12} className="text-[#3E8E7E] shrink-0" />
+                        <span className="truncate">
+                          {[m.district, m.state].filter(Boolean).join(", ") || "Location TBD"}
+                        </span>
+                      </p>
+                      {m._distanceKm != null && (
+                        <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#3E8E7E]/10 text-[#123B36] border border-[#A9CDB8]/70">
+                          {m._distanceKm < 1
+                            ? `${Math.round(m._distanceKm * 1000)} m`
+                            : `${m._distanceKm.toFixed(1)} km`}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5">
                         <Users size={12} className="text-[#3E8E7E]" />
-                        Team needed: <strong className="text-[#123B36]">{m.volunteers_required || 1}</strong>
+                        Team needed:{" "}
+                        <strong className="text-[#123B36]">
+                          {m.volunteers_required || 1}
+                        </strong>
                       </span>
                       <span className="capitalize text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/75 border border-[#A9CDB8] text-[#123B36]">
                         {m.status || "pending"}

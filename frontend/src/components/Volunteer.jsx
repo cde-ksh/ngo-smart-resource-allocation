@@ -155,7 +155,7 @@ function Volunteer() {
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <NGOHeader />
-      <div className="max-w-7xl mx-auto p-6 sm:p-8">
+      <div className="relative z-10 max-w-7xl mx-auto p-6 sm:p-8">
       {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
