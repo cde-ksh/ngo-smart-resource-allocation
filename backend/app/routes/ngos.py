@@ -4,14 +4,25 @@ import os
 import secrets
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.ngos import NGOs
 from app.schemas.ngos import NGORegister, NGOLogin, NGOUpdate, NGOOut
-from app.utils.auth import create_access_token, require_role
+from app.utils.auth import create_access_token, require_role, verify_access_token
 from app.utils.uploads import save_validated_image
+
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+def _get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
+) -> dict | None:
+    if not credentials or not credentials.credentials:
+        return None
+    return verify_access_token(credentials.credentials)
 
 
 def _serialize_ngo(ngo: NGOs, include_email: bool) -> NGOOut:
@@ -87,10 +98,10 @@ def login_ngo(payload: NGOLogin, db: Session = Depends(get_db)):
 @router.get("/", response_model=list[NGOOut])
 def list_ngos(
     db: Session = Depends(get_db),
-    user: dict = Depends(require_role("ngo", "volunteer")),
+    user: dict | None = Depends(_get_optional_user),
 ):
-    is_ngo = user.get("role") == "ngo"
-    user_sub = user.get("sub")
+    is_ngo = bool(user and user.get("role") == "ngo")
+    user_sub = user.get("sub") if user else None
     return [
         _serialize_ngo(ngo, include_email=is_ngo and ngo.id == user_sub)
         for ngo in db.query(NGOs).all()
@@ -142,7 +153,7 @@ def update_ngo(
 def get_ngo(
     ngo_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_role("ngo", "volunteer")),
+    user: dict | None = Depends(_get_optional_user),
 ):
     ngo = db.query(NGOs).filter(NGOs.id == ngo_id).first()
     if not ngo:
@@ -150,5 +161,5 @@ def get_ngo(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="NGO not found",
         )
-    include_email = user.get("role") == "ngo" and user.get("sub") == ngo.id
+    include_email = bool(user and user.get("role") == "ngo" and user.get("sub") == ngo.id)
     return _serialize_ngo(ngo, include_email=include_email)
