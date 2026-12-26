@@ -86,11 +86,12 @@ function LocationPickerMarker({ position, onPick }) {
   return position ? <Marker position={position} /> : null;
 }
 
-function RoundedDropdown({ value, options, onChange }) {
+function RoundedDropdown({ value, options, onChange, placeholder = "" }) {
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
   const ref = useRef(null);
-  const activeOption = options.find((o) => o.value === value) || options[0];
+  const activeOption =
+    options.find((o) => o.value === value) || (placeholder ? null : options[0]);
 
   useEffect(() => {
     const close = (e) => {
@@ -118,7 +119,9 @@ function RoundedDropdown({ value, options, onChange }) {
         onClick={toggleOpen}
         className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl px-3 py-2 text-sm text-[#123B36] flex items-center justify-between gap-2 outline-none focus:border-[#123B36] cursor-pointer"
       >
-        <span className="truncate">{activeOption?.label}</span>
+        <span className={`truncate ${activeOption ? "text-[#123B36]" : "text-[#3E615B]/60"}`}>
+          {activeOption?.label || placeholder}
+        </span>
         <span className={`text-[10px] transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
       </button>
       {open && (
@@ -240,8 +243,8 @@ const NGODashboard = () => {
     description: "",
     mission_category: "Disaster Relief",
     required_skills: "",
-    volunteers_required: 1,
-    urgency: "high",
+    volunteers_required: "",
+    urgency: "",
     district: "",
     state: "",
     address: "",
@@ -354,6 +357,10 @@ const NGODashboard = () => {
 
   const handleCreateMission = async (e) => {
     e.preventDefault();
+    if (!formData.urgency) {
+      showToast("Please select an urgency level.", "error");
+      return;
+    }
 
     try {
       let imageUrl = null;
@@ -393,8 +400,8 @@ const NGODashboard = () => {
         description: "",
         mission_category: "Disaster Relief",
         required_skills: "",
-        volunteers_required: 1,
-        urgency: "high",
+        volunteers_required: "",
+        urgency: "",
         district: "",
         state: "",
         address: "",
@@ -1380,18 +1387,19 @@ const NGODashboard = () => {
                     <label className="block text-xs font-semibold text-[#123B36] mb-1">
                       Urgency Level *
                     </label>
-                    <select
+                    <RoundedDropdown
                       value={formData.urgency}
-                      onChange={(e) =>
-                        setFormData({ ...formData, urgency: e.target.value })
+                      placeholder="Select urgency level"
+                      options={[
+                        { value: "low", label: "Low Urgency" },
+                        { value: "medium", label: "Medium Urgency" },
+                        { value: "high", label: "High Urgency" },
+                        { value: "critical", label: "Critical Urgency" },
+                      ]}
+                      onChange={(val) =>
+                        setFormData({ ...formData, urgency: val })
                       }
-                      className="w-full p-2.5 bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl outline-none text-sm text-[#1C1F1E] focus:border-[#123B36]"
-                    >
-                      <option value="low">Low Urgency</option>
-                      <option value="medium">Medium Urgency</option>
-                      <option value="high">High Urgency</option>
-                      <option value="critical">Critical Urgency</option>
-                    </select>
+                    />
                   </div>
 
                   <div>
