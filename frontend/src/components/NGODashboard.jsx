@@ -39,6 +39,7 @@ import {
   subscribeToEvents,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
+import { fuzzyIncludes, fuzzyScore } from "../utils/fuzzySearch";
 import NGOHeader from "./NGOHeader";
 
 const MISSION_CATEGORIES = [
@@ -230,7 +231,19 @@ const NGODashboard = () => {
   const [dispatchModal, setDispatchModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
   const [allocationResult, setAllocationResult] = useState(null);
+
+  useEffect(() => {
+    const close = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
   const [matchPreview, setMatchPreview] = useState(null);
 
   const [formData, setFormData] = useState({
@@ -616,15 +629,48 @@ const NGODashboard = () => {
   );
 
   const filteredMissions = missions.filter((mission) => {
-    const q = searchTerm.toLowerCase();
+    const q = searchTerm.trim();
+    if (!q) return true;
     return (
-      mission.title?.toLowerCase().includes(q) ||
-      mission.required_skills?.toLowerCase().includes(q) ||
-      mission.status?.toLowerCase().includes(q) ||
-      mission.urgency?.toLowerCase().includes(q) ||
-      mission.district?.toLowerCase().includes(q)
+      fuzzyIncludes(mission.title, q) ||
+      fuzzyIncludes(mission.required_skills, q) ||
+      fuzzyIncludes(mission.status, q) ||
+      fuzzyIncludes(mission.urgency, q) ||
+      fuzzyIncludes(mission.district, q) ||
+      fuzzyIncludes(mission.state, q) ||
+      fuzzyIncludes(mission.mission_category, q)
     );
   });
+
+  const missionSuggestions = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return [];
+    const seen = new Set();
+    const items = [];
+    const pushItem = (label, type) => {
+      const cleaned = (label || "").trim();
+      if (!cleaned) return;
+      const key = `${type}:${cleaned.toLowerCase()}`;
+      if (seen.has(key)) return;
+      const score = fuzzyScore(cleaned, q);
+      if (score === null) return;
+      seen.add(key);
+      items.push({ label: cleaned, type, score });
+    };
+
+    missions.forEach((m) => {
+      pushItem(m.title, "Mission");
+      pushItem(m.mission_category, "Category");
+      pushItem(m.district, "City");
+      pushItem(m.state, "State");
+      (m.required_skills || "")
+        .split(",")
+        .forEach((skill) => pushItem(skill, "Skill"));
+    });
+
+    items.sort((a, b) => a.score - b.score || a.label.localeCompare(b.label));
+    return items.slice(0, 8);
+  }, [missions, searchTerm]);
 
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
@@ -639,18 +685,46 @@ const NGODashboard = () => {
             </p>
           </div>
 
-          <div className="relative w-full sm:w-80">
+          <div className="relative w-full sm:w-80" ref={searchRef}>
             <Search
               size={16}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#3E615B]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 z-10 text-[#3E615B]"
             />
             <input
               type="text"
               placeholder="Search missions..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-white/85 backdrop-blur-xs border border-[#A9CDB8] rounded-full py-2.5 pl-11 pr-4 text-[#123B36] placeholder:text-[#3E615B]/70 outline-none focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15 shadow-[0_6px_18px_rgba(18,59,54,0.06)]"
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setSearchOpen(false);
+              }}
+              className="w-full bg-white/85 backdrop-blur-xs border border-[#A9CDB8] rounded-full py-2.5 pl-11 pr-4 text-[#123B36] placeholder:text-[#3E615B]/70 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 shadow-[0_6px_18px_rgba(18,59,54,0.06)] transition"
             />
+            {searchOpen && missionSuggestions.length > 0 && (
+              <ul className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-64 py-1">
+                {missionSuggestions.map((s) => (
+                  <li key={`${s.type}:${s.label}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm(s.label);
+                        setSearchOpen(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-sm text-[#123B36] hover:bg-[#E4EEEA]/80 flex items-center justify-between gap-3 transition cursor-pointer"
+                    >
+                      <span className="truncate">{s.label}</span>
+                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#3E615B]">
+                        {s.type}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
