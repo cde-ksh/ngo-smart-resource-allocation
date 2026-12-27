@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, UserPlus } from "lucide-react";
+import { Car, Mail, MapPin, Phone, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import {
   assignVolunteer,
   getRequests,
@@ -560,50 +560,149 @@ function Volunteer() {
         </div>
       )}
 
+      </div>
+
       {/* DETAIL PANEL */}
       {selected && (
-        <div className="fixed right-0 top-0 h-full w-80 bg-[#FFFFFF] border-l border-[#A9CDB8] p-6 z-[1200] shadow-2xl overflow-y-auto">
-          <button
-            onClick={() => setSelected(null)}
-            className="text-sm text-[#5C6360] hover:text-[#1C1F1E] mb-4 font-medium"
+        <div
+          className="fixed inset-0 z-[1200] bg-[#123B36]/25 backdrop-blur-xs flex justify-end"
+          onClick={() => setSelected(null)}
+        >
+          <aside
+            className="h-full w-full max-w-sm bg-[#E4EEEA]/95 backdrop-blur-md border-l border-[#A9CDB8] p-6 shadow-2xl overflow-y-auto flex flex-col justify-between gap-6"
+            onClick={(e) => e.stopPropagation()}
           >
-            Close
-          </button>
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3E8E7E]">
+                  Volunteer Details
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="p-1.5 rounded-full bg-white/75 hover:bg-white border border-[#A9CDB8] text-[#123B36] transition cursor-pointer"
+                  aria-label="Close details"
+                >
+                  <X size={16} />
+                </button>
+              </div>
 
-          <h3 className="text-xl font-bold mb-2 text-[#1C1F1E]">
-            {selected.name || selected.email}
-          </h3>
+              <div className="bg-white/60 backdrop-blur-xs border border-white/80 rounded-2xl p-5 flex items-center gap-4 shadow-sm">
+                <div className="w-14 h-14 rounded-full bg-[#123B36] text-white font-bold text-lg flex items-center justify-center shrink-0 border-2 border-white shadow">
+                  {(selected.name || "V")
+                    .split(" ")
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0]?.toUpperCase())
+                    .join("")}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-xl font-fraunces font-bold text-[#123B36] truncate">
+                    {selected.name || selected.email}
+                  </h3>
+                  <p className="text-xs font-medium text-[#3E615B] truncate">
+                    {selected.role || "Volunteer"}
+                  </p>
+                  <span
+                    className={`inline-block mt-1.5 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                      selected.availability && !selected.assigned_request_id
+                        ? "bg-[#3E8E7E]/15 text-[#123B36] border-[#A9CDB8]"
+                        : "bg-red-50 text-red-700 border-red-200"
+                    }`}
+                  >
+                    {selected.availability && !selected.assigned_request_id
+                      ? "Available"
+                      : selected.assigned_request_id
+                      ? `Assigned (#${selected.assigned_request_id})`
+                      : "Busy"}
+                  </span>
+                </div>
+              </div>
 
-          <p className="text-[#5C6360] text-sm mb-2">
-            Skills: {selected.skills}
-          </p>
+              <div className="bg-white/60 backdrop-blur-xs border border-white/80 rounded-2xl p-4 space-y-2.5 text-sm text-[#3E615B] shadow-sm">
+                <p className="flex items-center gap-2.5">
+                  <MapPin size={15} className="text-[#3E8E7E] shrink-0" />
+                  <span>
+                    {[selected.district, selected.state].filter(Boolean).join(", ") || "N/A"}
+                  </span>
+                </p>
+                {selected.phone && (
+                  <p className="flex items-center gap-2.5">
+                    <Phone size={15} className="text-[#3E8E7E] shrink-0" />
+                    <span>{selected.phone}</span>
+                  </p>
+                )}
+                {selected.email && (
+                  <p className="flex items-center gap-2.5">
+                    <Mail size={15} className="text-[#3E8E7E] shrink-0" />
+                    <span className="break-all">{selected.email}</span>
+                  </p>
+                )}
+                {selected.transport && (
+                  <p className="flex items-center gap-2.5">
+                    <Car size={15} className="text-[#3E8E7E] shrink-0" />
+                    <span>{selected.transport}</span>
+                  </p>
+                )}
+                <p className="flex items-center gap-2.5">
+                  <ShieldCheck size={15} className="text-[#3E8E7E] shrink-0" />
+                  <span>
+                    <strong className="text-[#123B36]">
+                      {selected.completed_tasks ?? 0}
+                    </strong>{" "}
+                    completed •{" "}
+                    <strong className="text-[#123B36]">
+                      {selected.active_tasks ?? 0}
+                    </strong>{" "}
+                    active
+                  </span>
+                </p>
+              </div>
 
-          <p className="text-[#5C6360] text-sm mb-2">
-            Location:{" "}
-            {[selected.district, selected.state].filter(Boolean).join(", ") ||
-              "N/A"}
-          </p>
+              <div className="bg-white/60 backdrop-blur-xs border border-white/80 rounded-2xl p-4 space-y-2.5 shadow-sm">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B]">
+                  Skills
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(selected.skills || "")
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((skill, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-full bg-white/85 border border-[#A9CDB8] px-3 py-1 text-xs font-semibold text-[#123B36]"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                </div>
+              </div>
+            </div>
 
-          <p className="text-[#5C6360] text-sm mb-4">
-            Availability: {selected.availability ? "Available" : "Busy"}
-          </p>
+            <div className="space-y-2.5 pt-2 border-t border-[#A9CDB8]/60">
+              <button
+                type="button"
+                onClick={() => setAssignTarget(selected)}
+                disabled={!selected.availability || Boolean(selected.assigned_request_id)}
+                className="w-full bg-[#123B36] hover:bg-[#3E8E7E] text-white disabled:bg-white/60 disabled:text-[#3E615B]/60 disabled:border disabled:border-[#A9CDB8] py-2.5 rounded-full text-sm font-semibold transition cursor-pointer"
+              >
+                Assign to Mission
+              </button>
 
-          <div className="space-y-2">
-            <button
-              onClick={() => setAssignTarget(selected)}
-              disabled={!selected.availability || Boolean(selected.assigned_request_id)}
-              className="w-full bg-[#1B4332] hover:bg-[#122E22] text-white disabled:bg-[#EFECE6] disabled:text-[#5C6360] py-2 rounded-xl font-semibold transition"
-            >
-              Assign to mission
-            </button>
-
-            <button
-              onClick={() => navigate(`/volunteer-profile/${selected.id}`)}
-              className="w-full bg-[#EFECE6] hover:bg-[#E5E1D8] border border-[#DCD8D0] text-[#1C1F1E] py-2 rounded-xl text-sm font-medium transition"
-            >
-              View Full Profile
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/volunteer-profile/${selected.id}`, {
+                    state: { fromNgo: true },
+                  })
+                }
+                className="w-full bg-white/80 hover:bg-white border border-[#A9CDB8] text-[#123B36] py-2.5 rounded-full text-sm font-semibold transition cursor-pointer"
+              >
+                View Full Profile
+              </button>
+            </div>
+          </aside>
         </div>
       )}
 
@@ -667,7 +766,6 @@ function Volunteer() {
           </form>
         </div>
       )}
-      </div>
     </div>
   );
 }

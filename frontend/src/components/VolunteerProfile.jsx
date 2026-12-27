@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  ArrowLeft,
   ShieldCheck,
   Globe,
   Pencil,
@@ -15,12 +16,14 @@ import {
   ChevronDown,
 } from "lucide-react";
 import {
+  getStoredNgo,
   getStoredVolunteer,
   getVolunteerById,
   setStoredVolunteer,
   updateVolunteer,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
+import NGOHeader from "./NGOHeader";
 import VolunteerHeader from "./VolunteerHeader";
 
 const GLASS_CARD =
@@ -111,8 +114,17 @@ const withCurrentOption = (options, current) =>
 
 const VolunteerProfile = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id } = useParams();
   const { showToast } = useToast();
+
+  const storedNgo = getStoredNgo();
+  const storedVol = getStoredVolunteer();
+  const isNgoViewer =
+    Boolean(location.state?.fromNgo) ||
+    (Boolean(storedNgo) && Number(storedVol?.id) !== Number(id));
+  const canEdit =
+    !isNgoViewer && Number(storedVol?.id) === Number(id);
 
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({
@@ -256,8 +268,18 @@ const VolunteerProfile = () => {
 
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
-      <VolunteerHeader profile={profile} />
-      <div className="max-w-5xl mx-auto p-6 md:p-10">
+      {isNgoViewer ? <NGOHeader /> : <VolunteerHeader profile={profile} />}
+      <div className="relative z-10 max-w-5xl mx-auto p-6 md:p-10 space-y-6">
+        {isNgoViewer && (
+          <button
+            type="button"
+            onClick={() => navigate("/volunteers")}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#123B36] hover:text-[#3E8E7E] transition cursor-pointer"
+          >
+            <ArrowLeft size={16} />
+            Back to Volunteer Network
+          </button>
+        )}
         <div className="grid lg:grid-cols-12 gap-8">
           {/* LEFT */}
           <div className="lg:col-span-4 space-y-6">
@@ -371,7 +393,8 @@ const VolunteerProfile = () => {
               ))}
             </div>
 
-            {/* EDIT PROFILE FORM */}
+            {/* EDIT PROFILE FORM (own volunteer only) OR READ-ONLY OVERVIEW (NGO view) */}
+            {canEdit ? (
             <form onSubmit={handleSave} className={`${GLASS_CARD} p-7 md:p-8 space-y-5`}>
               <div className="flex items-center justify-between gap-4 border-b border-[#A9CDB8]/60 pb-4">
                 <div>
@@ -572,6 +595,73 @@ const VolunteerProfile = () => {
                 </button>
               </div>
             </form>
+            ) : (
+            <div className={`${GLASS_CARD} p-7 md:p-8 space-y-5`}>
+              <div className="border-b border-[#A9CDB8]/60 pb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-fraunces font-bold text-[#123B36] flex items-center gap-2">
+                    <ShieldCheck size={18} className="text-[#3E8E7E]" />
+                    Volunteer Overview
+                  </h3>
+                  <p className="text-xs text-[#3E615B] mt-0.5">
+                    Read-only profile details. Only the volunteer can edit their personal information.
+                  </p>
+                </div>
+                <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] text-[#123B36]">
+                  Read Only
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4 text-sm">
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Full Name
+                  </p>
+                  <p className="font-semibold text-[#123B36]">{profile.name || "N/A"}</p>
+                </div>
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Role
+                  </p>
+                  <p className="font-semibold text-[#123B36]">{profile.role || "Volunteer"}</p>
+                </div>
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Email
+                  </p>
+                  <p className="font-semibold text-[#123B36] break-all">{profile.email || "N/A"}</p>
+                </div>
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Phone
+                  </p>
+                  <p className="font-semibold text-[#123B36]">{profile.phone || "N/A"}</p>
+                </div>
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Location
+                  </p>
+                  <p className="font-semibold text-[#123B36]">
+                    {[profile.district, profile.state].filter(Boolean).join(", ") || "N/A"}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Transport
+                  </p>
+                  <p className="font-semibold text-[#123B36]">
+                    {profile.transport || "Not specified"}
+                  </p>
+                </div>
+                <div className="sm:col-span-2 rounded-2xl bg-white/55 border border-white/80 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#3E615B] mb-1">
+                    Address
+                  </p>
+                  <p className="font-semibold text-[#123B36]">{profile.address || "N/A"}</p>
+                </div>
+              </div>
+            </div>
+            )}
           </div>
         </div>
       </div>

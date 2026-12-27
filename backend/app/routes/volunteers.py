@@ -201,9 +201,9 @@ def get_volunteer_recommendations(
 def delete_volunteer(
     id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_role("ngo", "volunteer")),
+    user: dict = Depends(require_role("volunteer")),
 ):
-    if user.get("role") == "volunteer" and user.get("sub") != id:
+    if user.get("sub") != id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only delete your own volunteer profile",
@@ -235,9 +235,9 @@ def update_volunteer(
     id: int,
     updated_data: VolunteerUpdate,
     db: Session = Depends(get_db),
-    user: dict = Depends(require_role("ngo", "volunteer")),
+    user: dict = Depends(require_role("volunteer")),
 ):
-    if user.get("role") == "volunteer" and user.get("sub") != id:
+    if user.get("sub") != id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only update your own volunteer profile",
