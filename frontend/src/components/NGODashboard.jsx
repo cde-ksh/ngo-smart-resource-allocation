@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -37,7 +36,6 @@ import {
   allocateResource,
   deleteResource,
   getStoredNgo,
-  setStoredNgo,
   subscribeToEvents,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
@@ -156,7 +154,6 @@ function RoundedDropdown({ value, options, onChange, placeholder = "" }) {
 }
 
 const NGODashboard = () => {
-  const navigate = useNavigate();
   const { showToast, confirmAction } = useToast();
   const storedNgo = getStoredNgo();
 
@@ -219,7 +216,6 @@ const NGODashboard = () => {
   const [missions, setMissions] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
   const [resources, setResources] = useState([]);
-  const [fieldReports, setFieldReports] = useState([]);
   const [resourceForm, setResourceForm] = useState({
     name: "",
     category: "food",
@@ -231,7 +227,6 @@ const NGODashboard = () => {
     expiry_date: "",
   });
   const [allocQty, setAllocQty] = useState({});
-  const [allocTarget, setAllocTarget] = useState({});
   const [dispatchModal, setDispatchModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -308,12 +303,10 @@ const NGODashboard = () => {
     try {
       const {
         missions: nextMissions,
-        reports,
         volunteers: nextVolunteers,
         resources: nextResources,
       } = await fetchDashboardPayload();
       if (nextMissions !== null) setMissions(nextMissions);
-      if (reports !== null) setFieldReports(reports);
       if (nextVolunteers !== null) setVolunteers(nextVolunteers);
       if (nextResources !== null) setResources(nextResources);
     } catch (error) {
@@ -327,10 +320,9 @@ const NGODashboard = () => {
     let active = true;
     const sync = () => {
       fetchDashboardPayload()
-        .then(({ missions: nextMissions, reports, volunteers: nextVolunteers, resources: nextResources }) => {
+        .then(({ missions: nextMissions, volunteers: nextVolunteers, resources: nextResources }) => {
           if (!active) return;
           if (nextMissions !== null) setMissions(nextMissions);
-          if (reports !== null) setFieldReports(reports);
           if (nextVolunteers !== null) setVolunteers(nextVolunteers);
           if (nextResources !== null) setResources(nextResources);
         })
@@ -551,25 +543,6 @@ const NGODashboard = () => {
       await loadDashboardData();
     } catch (error) {
       showToast(error.message || "Failed to add supply", "error");
-    }
-  };
-
-  const handleAllocateSupply = async (resourceId) => {
-    const activeMissions = missions.filter(
-      (m) => m.status !== "completed" && m.status !== "cancelled"
-    );
-    const requestId = Number(allocTarget[resourceId] || activeMissions[0]?.id);
-    const qty = Number(allocQty[resourceId] || 10);
-    if (!requestId) {
-      showToast("No active mission selected", "error");
-      return;
-    }
-    try {
-      const res = await allocateResource(resourceId, requestId, qty);
-      showToast(res?.message || "Supply allocated", "success");
-      await loadDashboardData();
-    } catch (error) {
-      showToast(error.message || "Supply allocation failed", "error");
     }
   };
 

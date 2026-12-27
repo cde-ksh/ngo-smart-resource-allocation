@@ -119,13 +119,21 @@ function VolunteerDashboard() {
 
   useEffect(() => {
     if (noProfileYet || !volunteerId) return;
-    refreshRecommendations(volunteerId);
+    let active = true;
+    getVolunteerRecommendations(volunteerId)
+      .then((res) => {
+        if (active) setRecommendations(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((err) => {
+        console.log("Recommendations fetch error:", err);
+      });
     const intervalId = setInterval(() => {
       refreshRecommendations(volunteerId);
     }, 5000);
     const onFocus = () => refreshRecommendations(volunteerId);
     window.addEventListener("focus", onFocus);
     return () => {
+      active = false;
       clearInterval(intervalId);
       window.removeEventListener("focus", onFocus);
     };
@@ -268,31 +276,6 @@ function VolunteerDashboard() {
     }),
     [profile.latitude, profile.longitude]
   );
-
-  const handleProfileUpdate = async () => {
-    if (noProfileYet) {
-      navigate("/volunteer-register");
-      return;
-    }
-    try {
-      const res = await updateVolunteer(volunteerId, {
-        skills: profile.skills,
-        role: profile.role,
-        district: profile.district,
-        state: profile.state,
-        transport: profile.transport,
-        availability: profile.availability,
-      });
-      if (res?.data) {
-        setProfile(res.data);
-        setStoredVolunteer(res.data);
-      }
-      await refreshRecommendations(volunteerId);
-      showToast("Profile updated successfully", "success");
-    } catch (error) {
-      showToast(error.message || "Update failed", "error");
-    }
-  };
 
   const handleToggleAvailability = async () => {
     if (noProfileYet) {

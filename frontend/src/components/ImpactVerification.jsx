@@ -118,7 +118,7 @@ const ImpactVerification = ({
     setGpsWarning("");
     setLocating(true);
 
-    const useFallback = (reason) => {
+    const applyFallbackCoords = (reason) => {
       if (!mountedRef.current) return;
       setLocating(false);
       if (defaultLat != null && defaultLng != null) {
@@ -143,7 +143,7 @@ const ImpactVerification = ({
     };
 
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      useFallback("Geolocation is not supported by this browser.");
+      applyFallbackCoords("Geolocation is not supported by this browser.");
       return;
     }
 
@@ -169,7 +169,7 @@ const ImpactVerification = ({
             : geoErr?.code === 3
             ? "Location request timed out."
             : "Could not read your GPS position.";
-        useFallback(reason);
+        applyFallbackCoords(reason);
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
     );

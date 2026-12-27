@@ -21,12 +21,12 @@ function Volunteer() {
   const [selected, setSelected] = useState(null);
   const [assignTarget, setAssignTarget] = useState(null);
   const [rankedMissions, setRankedMissions] = useState([]);
+  const [selectedRequestId, setSelectedRequestId] = useState("");
+  const [filterAvailability, setFilterAvailability] = useState("all");
+  const [viewMode, setViewMode] = useState("grid");
 
   useEffect(() => {
-    if (!assignTarget) {
-      setRankedMissions([]);
-      return;
-    }
+    if (!assignTarget) return;
     let active = true;
     getVolunteerRecommendations(assignTarget.id)
       .then((res) => {
@@ -40,18 +40,20 @@ function Volunteer() {
         setRankedMissions(recs);
         if (recs.length > 0) {
           setSelectedRequestId(String(recs[0].id));
+        } else {
+          setSelectedRequestId("");
         }
       })
       .catch(() => {
-        if (active) setRankedMissions([]);
+        if (active) {
+          setRankedMissions([]);
+          setSelectedRequestId("");
+        }
       });
     return () => {
       active = false;
     };
   }, [assignTarget]);
-  const [selectedRequestId, setSelectedRequestId] = useState("");
-  const [filterAvailability, setFilterAvailability] = useState("all");
-  const [viewMode, setViewMode] = useState("grid");
 
   const fetchVolunteerPayload = async () => {
     const activeNgoId = getStoredNgo()?.id;

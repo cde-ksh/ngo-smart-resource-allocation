@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion as Motion } from "framer-motion";
 import { Building2, Users, Mail, Phone, X } from "lucide-react";
-import { getStoredNgo, getStoredVolunteer } from "../api/api";
 import landingBg from "../assets/landing-bg.jpg";
 
 const NAV_ITEMS = [
