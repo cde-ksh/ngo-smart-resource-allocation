@@ -16,6 +16,11 @@ const NGOCredentials = () => {
     password: "",
     location: "",
     website: "",
+    phone: "",
+    registration_number: "",
+    focus_area: "",
+    address: "",
+    description: "",
   });
 
   const handleSubmit = async (e) => {
@@ -30,11 +35,16 @@ const NGOCredentials = () => {
             password: formData.password,
           })
         : await registerNgo({
-            organization_name: formData.organization_name,
-            email: formData.email,
+            organization_name: formData.organization_name.trim(),
+            email: formData.email.trim(),
             password: formData.password,
-            location: formData.location || "New Delhi, India",
-            website: formData.website || null,
+            location: formData.location.trim(),
+            website: formData.website.trim(),
+            phone: formData.phone.trim(),
+            registration_number: formData.registration_number.trim(),
+            focus_area: formData.focus_area.trim(),
+            address: formData.address.trim(),
+            description: formData.description.trim(),
           });
 
       setStoredNgo(ngo);
@@ -128,22 +138,79 @@ const NGOCredentials = () => {
 
               <input
                 type="text"
-                placeholder="City / Location (e.g. New Delhi, India)"
+                placeholder="City / Location * (e.g. New Delhi, India)"
                 value={formData.location}
                 onChange={(e) =>
                   setFormData({ ...formData, location: e.target.value })
                 }
                 className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                required
               />
 
               <input
                 type="text"
-                placeholder="Website (optional)"
+                placeholder="Website * (e.g. https://example.org)"
                 value={formData.website}
                 onChange={(e) =>
                   setFormData({ ...formData, website: e.target.value })
                 }
                 className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                required
+              />
+
+              <input
+                type="tel"
+                placeholder="Contact Phone * (e.g. +91 9876543210)"
+                value={formData.phone}
+                onChange={(e) =>
+                  setFormData({ ...formData, phone: e.target.value })
+                }
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                required
+              />
+
+              <input
+                type="text"
+                placeholder="Registration Number * (e.g. NGO/DL/2020/12345)"
+                value={formData.registration_number}
+                onChange={(e) =>
+                  setFormData({ ...formData, registration_number: e.target.value })
+                }
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                required
+              />
+
+              <input
+                type="text"
+                placeholder="Focus Areas * (e.g. Disaster Relief, Medical Aid)"
+                value={formData.focus_area}
+                onChange={(e) =>
+                  setFormData({ ...formData, focus_area: e.target.value })
+                }
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                required
+              />
+
+              <textarea
+                rows={2}
+                placeholder="Detailed Office / HQ Address *"
+                value={formData.address}
+                onChange={(e) =>
+                  setFormData({ ...formData, address: e.target.value })
+                }
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20 resize-none"
+                required
+              />
+
+              <textarea
+                rows={2}
+                placeholder="About the Organization *"
+                value={formData.description}
+                onChange={(e) =>
+                  setFormData({ ...formData, description: e.target.value })
+                }
+                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20 resize-none"
+                required
               />
             </>
           )}

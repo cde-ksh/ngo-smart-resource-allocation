@@ -70,8 +70,13 @@ def register_ngo(payload: NGORegister, db: Session = Depends(get_db)):
         organization_name=payload.organization_name.strip(),
         email=email,
         password_hash=_hash_password(payload.password),
-        location=payload.location or "New Delhi, India",
-        website=payload.website,
+        location=payload.location.strip(),
+        website=payload.website.strip(),
+        phone=payload.phone.strip(),
+        registration_number=payload.registration_number.strip(),
+        focus_area=payload.focus_area.strip(),
+        address=payload.address.strip(),
+        description=payload.description.strip(),
     )
     db.add(ngo)
     db.commit()

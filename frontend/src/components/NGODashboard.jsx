@@ -219,9 +219,9 @@ const NGODashboard = () => {
   const [resources, setResources] = useState([]);
   const [resourceForm, setResourceForm] = useState({
     name: "",
-    category: "food",
+    category: "",
     quantity: "",
-    unit: "kg",
+    unit: "",
     storage_hub: "",
     low_stock_threshold: "",
     batch_code: "",
@@ -521,6 +521,14 @@ const NGODashboard = () => {
 
   const handleAddResource = async (e) => {
     e.preventDefault();
+    if (!resourceForm.category) {
+      showToast("Please select a category.", "error");
+      return;
+    }
+    if (!resourceForm.unit) {
+      showToast("Please select a unit.", "error");
+      return;
+    }
     try {
       await createResource({
         ...resourceForm,
@@ -544,9 +552,9 @@ const NGODashboard = () => {
       });
       setResourceForm({
         name: "",
-        category: "food",
+        category: "",
         quantity: "",
-        unit: "kg",
+        unit: "",
         storage_hub: "",
         low_stock_threshold: "",
         batch_code: "",
@@ -624,6 +632,12 @@ const NGODashboard = () => {
       ).length,
       activeMissions: missions.filter((r) => r.status !== "completed").length,
       willingVolunteers: volunteers.filter((v) => v.availability).length,
+      idleVolunteers: volunteers.filter(
+        (v) =>
+          v.availability &&
+          v.assigned_request_id == null &&
+          (v.active_tasks || 0) === 0
+      ).length,
     }),
     [missions, volunteers]
   );
@@ -730,7 +744,7 @@ const NGODashboard = () => {
 
         {/* CONTENT */}
         <div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-6">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-5 mb-6">
             <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#3E615B]">
                 Total Missions
@@ -761,6 +775,14 @@ const NGODashboard = () => {
               </p>
               <p className="text-3xl font-fraunces font-bold text-[#123B36] mt-1">
                 {stats.willingVolunteers}
+              </p>
+            </div>
+            <div className="bg-white/35 backdrop-blur-xs border border-white/75 p-5 rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] hover:bg-white/45 hover:shadow-[0_18px_38px_rgba(18,59,54,0.2)]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#3E8E7E]">
+                Idle Volunteers
+              </p>
+              <p className="text-3xl font-fraunces font-bold text-[#123B36] mt-1">
+                {stats.idleVolunteers}
               </p>
             </div>
           </div>
@@ -1000,6 +1022,7 @@ const NGODashboard = () => {
                 </label>
                 <RoundedDropdown
                   value={resourceForm.category}
+                  placeholder="Select category"
                   options={[
                     { value: "food", label: "Food" },
                     { value: "medicines", label: "Medicines" },
@@ -1050,6 +1073,7 @@ const NGODashboard = () => {
                 </label>
                 <RoundedDropdown
                   value={resourceForm.unit}
+                  placeholder="Select unit"
                   options={[
                     { value: "kg", label: "kg" },
                     { value: "liters", label: "liters" },

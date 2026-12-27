@@ -80,8 +80,16 @@ def _ensure_resource_columns():
                         conn.execute(text(f"ALTER TABLE ngo_requests ADD COLUMN {col_name} {col_def}"))
             if "ngos" in table_names:
                 ngo_cols = {col["name"] for col in inspector.get_columns("ngos")}
-                if "logo_url" not in ngo_cols:
-                    conn.execute(text("ALTER TABLE ngos ADD COLUMN logo_url VARCHAR(500) NULL"))
+                for col_name, col_def in [
+                    ("logo_url", "VARCHAR(500) NULL"),
+                    ("phone", "VARCHAR(30) NULL"),
+                    ("registration_number", "VARCHAR(100) NULL"),
+                    ("focus_area", "VARCHAR(200) NULL"),
+                    ("address", "VARCHAR(500) NULL"),
+                    ("description", "TEXT NULL"),
+                ]:
+                    if col_name not in ngo_cols:
+                        conn.execute(text(f"ALTER TABLE ngos ADD COLUMN {col_name} {col_def}"))
             if "field_reports" in table_names:
                 fr_cols = {col["name"] for col in inspector.get_columns("field_reports")}
                 if "proof_image_url" not in fr_cols:
