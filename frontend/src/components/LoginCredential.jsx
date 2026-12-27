@@ -1,12 +1,15 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Mail, Lock, Building2, ArrowLeft } from "lucide-react";
 import { loginNgo, registerNgo, setStoredNgo } from "../api/api";
 
 const NGOCredentials = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [isLogin, setIsLogin] = useState(true);
+  const [isLogin, setIsLogin] = useState(
+    location.state?.mode !== "register" && location.state?.mode !== "signup"
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 

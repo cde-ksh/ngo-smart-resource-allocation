@@ -21,7 +21,9 @@ export function RoleModal({ mode, onClose }) {
   const handleRoleAction = (role) => {
     onClose();
     if (role === "ngo") {
-      navigate("/ngo-login");
+      navigate("/ngo-login", {
+        state: { mode: mode === "signup" || mode === "campaign" ? "register" : "login" },
+      });
       return;
     }
     if (mode === "signup" || mode === "campaign") {
