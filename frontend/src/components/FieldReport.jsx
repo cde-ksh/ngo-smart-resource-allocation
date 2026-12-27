@@ -92,7 +92,7 @@ const FieldReport = () => {
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <VolunteerHeader />
-      <div className="max-w-lg mx-auto p-6">
+      <div className="relative z-10 max-w-lg mx-auto p-6">
 
         <Motion.div
           initial={{ opacity: 0, y: 20 }}
