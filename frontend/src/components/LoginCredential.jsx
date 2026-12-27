@@ -1,7 +1,13 @@
 import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Mail, Lock, Building2, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { loginNgo, registerNgo, setStoredNgo } from "../api/api";
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-[#A9CDB8] bg-white/80 px-3.5 py-2.5 text-sm text-[#123B36] placeholder:text-[#3E615B]/60 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition";
+
+const LABEL_CLASS =
+  "block text-[10px] font-bold uppercase tracking-wider text-[#3E615B] mb-1";
 
 const NGOCredentials = () => {
   const navigate = useNavigate();
@@ -84,36 +90,46 @@ const NGOCredentials = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-[#FFFFFF] border border-[#DCD8D0] rounded-3xl p-8 shadow-sm">
+    <div className="min-h-screen bg-[#E4EEEA] text-[#123B36] flex items-center justify-center p-6">
+      <div
+        className={`w-full ${
+          isLogin ? "max-w-md" : "max-w-xl"
+        } bg-white/75 backdrop-blur-md border border-white/80 rounded-3xl p-8 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)]`}
+      >
         {/* BACK BUTTON */}
         <button
+          type="button"
           onClick={() => navigate("/")}
-          className="text-[#5C6360] hover:text-[#1C1F1E] mb-6 flex items-center text-sm font-medium"
+          className="text-[#3E615B] hover:text-[#123B36] mb-5 flex items-center text-sm font-medium cursor-pointer transition"
         >
-          <ArrowLeft size={16} className="mr-2" />
+          <ArrowLeft size={16} className="mr-1.5" />
           Back
         </button>
 
         {/* TITLE */}
-        <h2 className="text-3xl font-bold text-[#1C1F1E] mb-2">
-          {isLogin ? "NGO Login" : "NGO Register"}
+        <h2 className="text-3xl font-fraunces font-bold mb-1.5 text-[#123B36]">
+          {isLogin ? "NGO Login" : "NGO Registration"}
         </h2>
 
-        <p className="text-[#5C6360] mb-6 text-sm">
-          Enter directly as Admin or sign in with an NGO account.
+        <p className="text-[#3E615B] mb-6 text-sm">
+          {isLogin
+            ? "Enter directly as Admin or sign in with your NGO account."
+            : "Register your relief organization to coordinate missions and volunteers."}
         </p>
 
-        <button
-          type="button"
-          onClick={handleAdminBypass}
-          className="w-full mb-6 bg-[#1B4332] hover:bg-[#122E22] text-white font-semibold py-3 rounded-xl transition-all"
-        >
-          Continue as Admin (No Login Required)
-        </button>
+        {isLogin && (
+          <button
+            type="button"
+            onClick={handleAdminBypass}
+            disabled={submitting}
+            className="w-full mb-6 bg-[#123B36] hover:bg-[#3E8E7E] disabled:opacity-50 text-white font-semibold py-3 rounded-full transition shadow-sm cursor-pointer"
+          >
+            Continue as Admin (No Login Required)
+          </button>
+        )}
 
         {error && (
-          <div className="mb-4 rounded-xl border border-[#D96B43]/40 bg-[#D96B43]/10 px-4 py-3 text-xs text-[#D96B43] font-medium">
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-xs text-red-700 font-medium">
             {error}
           </div>
         )}
@@ -122,143 +138,183 @@ const NGOCredentials = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {!isLogin && (
             <>
-              <div className="relative">
-                <Building2 size={16} className="absolute left-3.5 top-3.5 text-[#5C6360]" />
-                <input
-                  type="text"
-                  placeholder="Organization Name"
-                  value={formData.organization_name}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className={LABEL_CLASS}>Organization Name *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Sahayata Relief Foundation"
+                    value={formData.organization_name}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        organization_name: e.target.value,
+                      })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>Contact Phone *</label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +91 9876543210"
+                    value={formData.phone}
+                    onChange={(e) =>
+                      setFormData({ ...formData, phone: e.target.value })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className={LABEL_CLASS}>City / Location *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. New Delhi, India"
+                    value={formData.location}
+                    onChange={(e) =>
+                      setFormData({ ...formData, location: e.target.value })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>Registration Number *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. NGO/DL/2020/12345"
+                    value={formData.registration_number}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        registration_number: e.target.value,
+                      })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className={LABEL_CLASS}>Website *</label>
+                  <input
+                    type="text"
+                    placeholder="https://example.org"
+                    value={formData.website}
+                    onChange={(e) =>
+                      setFormData({ ...formData, website: e.target.value })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS}>Focus Areas *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Disaster Relief, Medical Aid"
+                    value={formData.focus_area}
+                    onChange={(e) =>
+                      setFormData({ ...formData, focus_area: e.target.value })
+                    }
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className={LABEL_CLASS}>
+                  Detailed Office / HQ Address *
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Building, street, landmark, city, PIN code..."
+                  value={formData.address}
                   onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      organization_name: e.target.value,
-                    })
+                    setFormData({ ...formData, address: e.target.value })
                   }
-                  className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 pl-10 pr-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
+                  className={`${INPUT_CLASS} resize-none`}
                   required
                 />
               </div>
 
-              <input
-                type="text"
-                placeholder="City / Location * (e.g. New Delhi, India)"
-                value={formData.location}
-                onChange={(e) =>
-                  setFormData({ ...formData, location: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                required
-              />
-
-              <input
-                type="text"
-                placeholder="Website * (e.g. https://example.org)"
-                value={formData.website}
-                onChange={(e) =>
-                  setFormData({ ...formData, website: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                required
-              />
-
-              <input
-                type="tel"
-                placeholder="Contact Phone * (e.g. +91 9876543210)"
-                value={formData.phone}
-                onChange={(e) =>
-                  setFormData({ ...formData, phone: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                required
-              />
-
-              <input
-                type="text"
-                placeholder="Registration Number * (e.g. NGO/DL/2020/12345)"
-                value={formData.registration_number}
-                onChange={(e) =>
-                  setFormData({ ...formData, registration_number: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                required
-              />
-
-              <input
-                type="text"
-                placeholder="Focus Areas * (e.g. Disaster Relief, Medical Aid)"
-                value={formData.focus_area}
-                onChange={(e) =>
-                  setFormData({ ...formData, focus_area: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-                required
-              />
-
-              <textarea
-                rows={2}
-                placeholder="Detailed Office / HQ Address *"
-                value={formData.address}
-                onChange={(e) =>
-                  setFormData({ ...formData, address: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20 resize-none"
-                required
-              />
-
-              <textarea
-                rows={2}
-                placeholder="About the Organization *"
-                value={formData.description}
-                onChange={(e) =>
-                  setFormData({ ...formData, description: e.target.value })
-                }
-                className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl p-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20 resize-none"
-                required
-              />
+              <div>
+                <label className={LABEL_CLASS}>About the Organization *</label>
+                <textarea
+                  rows={2}
+                  placeholder="Brief description of your NGO's mission and relief capacity..."
+                  value={formData.description}
+                  onChange={(e) =>
+                    setFormData({ ...formData, description: e.target.value })
+                  }
+                  className={`${INPUT_CLASS} resize-none`}
+                  required
+                />
+              </div>
             </>
           )}
 
-          {/* EMAIL */}
-          <div className="relative">
-            <Mail size={16} className="absolute left-3.5 top-3.5 text-[#5C6360]" />
-            <input
-              type="email"
-              placeholder="Official Email"
-              value={formData.email}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  email: e.target.value,
-                })
-              }
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 pl-10 pr-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              required
-            />
-          </div>
+          {/* EMAIL & PASSWORD */}
+          <div
+            className={
+              isLogin
+                ? "space-y-4"
+                : "grid grid-cols-1 md:grid-cols-2 gap-3.5"
+            }
+          >
+            <div>
+              <label className={LABEL_CLASS}>Official Email *</label>
+              <input
+                type="email"
+                placeholder="admin@organization.org"
+                value={formData.email}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    email: e.target.value,
+                  })
+                }
+                className={INPUT_CLASS}
+                required
+              />
+            </div>
 
-          {/* PASSWORD */}
-          <div className="relative">
-            <Lock size={16} className="absolute left-3.5 top-3.5 text-[#5C6360]" />
-            <input
-              type="password"
-              placeholder="Password"
-              value={formData.password}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  password: e.target.value,
-                })
-              }
-              className="w-full bg-[#F8F7F4] border border-[#DCD8D0] rounded-xl py-3 pl-10 pr-3 text-[#1C1F1E] placeholder:text-[#5C6360] outline-none focus:border-[#1B4332] focus:ring-2 focus:ring-[#1B4332]/20"
-              required
-            />
+            <div>
+              <label className={LABEL_CLASS}>Password *</label>
+              <input
+                type="password"
+                placeholder="Enter password"
+                value={formData.password}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    password: e.target.value,
+                  })
+                }
+                className={INPUT_CLASS}
+                required
+              />
+            </div>
           </div>
 
           {/* SUBMIT */}
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-[#EFECE6] hover:bg-[#E5E1D8] border border-[#DCD8D0] disabled:opacity-50 text-[#1C1F1E] font-semibold py-3 rounded-xl transition-all"
+            className={`w-full ${
+              isLogin
+                ? "bg-white/85 hover:bg-white border border-[#A9CDB8] text-[#123B36]"
+                : "bg-[#123B36] hover:bg-[#3E8E7E] text-white shadow-sm"
+            } disabled:opacity-50 font-semibold py-3 rounded-full transition cursor-pointer`}
           >
             {submitting
               ? "Please wait..."
@@ -275,7 +331,7 @@ const NGOCredentials = () => {
             setError("");
             setIsLogin(!isLogin);
           }}
-          className="w-full mt-6 text-[#1B4332] text-sm font-medium hover:underline"
+          className="w-full mt-5 text-[#123B36] hover:text-[#3E8E7E] text-sm font-medium hover:underline transition cursor-pointer"
         >
           {isLogin
             ? "Need to register your NGO?"
