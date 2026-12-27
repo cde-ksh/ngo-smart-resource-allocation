@@ -202,6 +202,15 @@ function App() {
           }
         />
 
+        <Route
+          path="/volunteer-missions"
+          element={
+            <PrivateRoute role="volunteer">
+              <AllMissions viewerRole="volunteer" />
+            </PrivateRoute>
+          }
+        />
+
         {/* FALLBACK ROUTE */}
         <Route
           path="*"

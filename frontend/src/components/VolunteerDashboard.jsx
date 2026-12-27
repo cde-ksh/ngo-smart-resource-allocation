@@ -7,20 +7,17 @@ import {
   AlertTriangle,
   CheckCircle2,
   MapPin,
-  Search,
 } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { MapRecenter } from "../utils/leafletSetup";
 import {
   assignVolunteer,
   getMediaUrl,
-  getNgos,
   getRequests,
   getStoredVolunteer,
   getVolunteerById,
   getVolunteerRecommendations,
   getVolunteers,
-  searchRequests,
   setStoredVolunteer,
   subscribeToEvents,
   updateVolunteer,
@@ -63,12 +60,8 @@ function VolunteerDashboard() {
     assigned_request_id: null,
   });
 
-  const [ngos, setNgos] = useState([]);
-  const [ngoDirectory, setNgoDirectory] = useState([]);
   const [allMissions, setAllMissions] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
-  const [search, setSearch] = useState("");
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [noProfileYet, setNoProfileYet] = useState(false);
 
   const loadedIdRef = useRef(null);
@@ -139,21 +132,10 @@ function VolunteerDashboard() {
     };
   }, [volunteerId, noProfileYet, refreshRecommendations]);
 
-  const refreshRequests = useCallback(async (queryText) => {
+  const refreshRequests = useCallback(async () => {
     try {
-      const [allData, filteredData] = await Promise.all([
-        getRequests(),
-        queryText.trim() ? searchRequests(queryText) : Promise.resolve(null),
-      ]);
-      const normalizedAll = Array.isArray(allData) ? allData : [];
-      setAllMissions(normalizedAll);
-      setNgos(
-        filteredData !== null
-          ? Array.isArray(filteredData)
-            ? filteredData
-            : []
-          : normalizedAll
-      );
+      const allData = await getRequests();
+      setAllMissions(Array.isArray(allData) ? allData : []);
     } catch (err) {
       console.log("Requests fetch error:", err);
     }
@@ -163,26 +145,15 @@ function VolunteerDashboard() {
     let active = true;
     const syncRequests = async () => {
       try {
-        const [allData, filteredData] = await Promise.all([
-          getRequests(),
-          search.trim() ? searchRequests(search) : Promise.resolve(null),
-        ]);
+        const allData = await getRequests();
         if (!active) return;
-        const normalizedAll = Array.isArray(allData) ? allData : [];
-        setAllMissions(normalizedAll);
-        setNgos(
-          filteredData !== null
-            ? Array.isArray(filteredData)
-              ? filteredData
-              : []
-            : normalizedAll
-        );
+        setAllMissions(Array.isArray(allData) ? allData : []);
       } catch (err) {
         console.log("Requests fetch error:", err);
       }
     };
 
-    const delay = setTimeout(syncRequests, search.trim() ? 350 : 0);
+    syncRequests();
     const intervalId = setInterval(syncRequests, 5000);
     const unsubscribe = subscribeToEvents(() => {
       syncRequests();
@@ -194,65 +165,11 @@ function VolunteerDashboard() {
 
     return () => {
       active = false;
-      clearTimeout(delay);
       clearInterval(intervalId);
       unsubscribe();
       window.removeEventListener("focus", syncRequests);
     };
-  }, [search, noProfileYet, volunteerId, refreshRecommendations]);
-
-  useEffect(() => {
-    let active = true;
-    getNgos()
-      .then((data) => {
-        if (!active) return;
-        setNgoDirectory(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const searchSuggestions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return [];
-
-    const missionHits = allMissions
-      .filter(
-        (m) =>
-          m.title?.toLowerCase().includes(q) ||
-          m.required_skills?.toLowerCase().includes(q) ||
-          m.district?.toLowerCase().includes(q) ||
-          m.state?.toLowerCase().includes(q)
-      )
-      .slice(0, 5)
-      .map((m) => ({
-        key: `mission-${m.id}`,
-        type: "emergency",
-        id: m.id,
-        label: m.title,
-        sub: [m.district, m.state].filter(Boolean).join(", ") || m.required_skills,
-        urgency: m.urgency,
-      }));
-
-    const ngoHits = ngoDirectory
-      .filter(
-        (n) =>
-          n.organization_name?.toLowerCase().includes(q) ||
-          n.location?.toLowerCase().includes(q)
-      )
-      .slice(0, 4)
-      .map((n) => ({
-        key: `ngo-${n.id}`,
-        type: "ngo",
-        id: n.id,
-        label: n.organization_name,
-        sub: n.location || "Registered NGO",
-      }));
-
-    return [...missionHits, ...ngoHits];
-  }, [search, allMissions, ngoDirectory]);
+  }, [noProfileYet, volunteerId, refreshRecommendations]);
 
   const stats = useMemo(
     () => ({
@@ -311,7 +228,8 @@ function VolunteerDashboard() {
       showToast("Mission joined successfully", "success");
       await Promise.all([
         refreshProfile(volunteerId),
-        refreshRequests(search),
+        refreshRequests(),
+        refreshRecommendations(volunteerId),
       ]);
     } catch (error) {
       showToast(error.message || "Assignment failed", "error");
@@ -402,7 +320,7 @@ function VolunteerDashboard() {
               <Marker position={[location.lat, location.lng]}>
                 <Popup>{profile.name || "Your Location"}</Popup>
               </Marker>
-              {ngos
+              {recommendations
                 .filter(
                   (r) =>
                     typeof r.latitude === "number" &&
@@ -552,188 +470,6 @@ function VolunteerDashboard() {
               </div>
             </div>
           )}
-
-          <div className="relative z-20">
-            <Search
-              size={16}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#3E615B] z-10"
-            />
-            <input
-              className="w-full bg-white/85 backdrop-blur-xs border border-[#A9CDB8] pl-11 pr-4 py-3 rounded-full outline-none text-[#123B36] placeholder:text-[#3E615B]/70 focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15 shadow-[0_6px_18px_rgba(18,59,54,0.06)]"
-              placeholder="Search NGOs or emergencies..."
-              value={search}
-              onFocus={() => setShowSuggestions(true)}
-              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setShowSuggestions(false);
-              }}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setShowSuggestions(true);
-              }}
-            />
-
-            {showSuggestions && search.trim() && (
-              <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.14)] overflow-hidden">
-                {searchSuggestions.length === 0 ? (
-                  <p className="px-4 py-3 text-xs text-[#3E615B]">
-                    No matching NGOs or emergencies in the database.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-[#E4EEEA] max-h-72 overflow-y-auto">
-                    {searchSuggestions.map((item) => {
-                      const isPriority =
-                        item.type === "emergency" &&
-                        (item.urgency === "critical" || item.urgency === "high");
-                      return (
-                        <li key={item.key}>
-                          <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              setShowSuggestions(false);
-                              if (item.type === "ngo") {
-                                navigate(`/ngo-profile/${item.id}`);
-                              } else {
-                                setSearch(item.label);
-                              }
-                            }}
-                            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#E4EEEA]/70 transition cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[#123B36] truncate">
-                                {item.label}
-                              </p>
-                              {item.sub && (
-                                <p className="text-xs text-[#3E615B] truncate">
-                                  {item.sub}
-                                </p>
-                              )}
-                            </div>
-                            <span
-                              className={`shrink-0 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
-                                item.type === "ngo"
-                                  ? "bg-[#E4EEEA] text-[#123B36]"
-                                  : isPriority
-                                  ? "bg-red-600 text-white"
-                                  : "bg-[#A9CDB8]/40 text-[#123B36]"
-                              }`}
-                            >
-                              {item.type === "ngo" ? "NGO" : item.urgency}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-h-[220px] content-start">
-            {ngos.length === 0 ? (
-              <div className="md:col-span-2 bg-[#EFECE6] border border-[#DCD8D0] rounded-2xl p-6 text-[#5C6360]">
-                No matching NGOs or requests found.
-              </div>
-            ) : (
-              ngos.map((ngo) => {
-                const isJoined = profile.assigned_request_id === ngo.id;
-                const isClosed =
-                  ngo.status === "completed" || ngo.status === "cancelled";
-                const isCritical = ngo.urgency === "critical" && !isClosed;
-                const isHigh = ngo.urgency === "high" && !isClosed;
-                const isPriority = isCritical || isHigh;
-
-                return (
-                  <div
-                    key={ngo.id}
-                    className={`p-5 rounded-2xl flex flex-col justify-between backdrop-blur-xs transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] border ${
-                      isCritical
-                        ? "bg-red-50/50 border-red-300/90 border-l-4 border-l-red-600 shadow-[0_12px_28px_rgba(185,28,28,0.14)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.22)]"
-                        : isHigh
-                        ? "bg-red-50/40 border-red-200/90 border-l-4 border-l-red-500 shadow-[0_12px_28px_rgba(185,28,28,0.1)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.18)]"
-                        : "bg-white/35 border-white/75 shadow-[0_12px_28px_rgba(18,59,54,0.1)] hover:bg-white/50 hover:shadow-[0_18px_36px_rgba(18,59,54,0.18)]"
-                    }`}
-                  >
-                    <div>
-                      {ngo.image_url && (
-                        <img
-                          src={getMediaUrl(ngo.image_url)}
-                          alt={ngo.title || ngo.name}
-                          className="w-full h-36 object-cover rounded-xl mb-3 border border-[#DCD8D0]"
-                        />
-                      )}
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-bold text-lg text-[#1C1F1E] leading-snug">
-                          {ngo.title || ngo.name}
-                        </p>
-                        <span
-                          className={`shrink-0 inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-full ${
-                            isCritical
-                              ? "bg-red-600 text-white shadow-sm"
-                              : isHigh
-                              ? "bg-red-500 text-white shadow-sm"
-                              : "bg-[#EFECE6] text-[#5C6360]"
-                          }`}
-                        >
-                          {isCritical && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                          )}
-                          {ngo.urgency}
-                        </span>
-                      </div>
-
-                      <p className="text-sm text-[#5C6360] mt-2">
-                        <span className="font-semibold text-[#1C1F1E]">Need:</span>{" "}
-                        {ngo.required_skills}
-                      </p>
-
-                      {(ngo.district || ngo.state) && (
-                        <p className="text-xs text-[#5C6360] mt-1.5 flex items-center gap-1">
-                          <MapPin
-                            size={12}
-                            className={isPriority ? "text-red-500" : "text-[#1B4332]"}
-                          />
-                          {[ngo.district, ngo.state].filter(Boolean).join(", ")}
-                        </p>
-                      )}
-                      {ngo.address && (
-                        <p className="text-xs text-[#3E615B] mt-0.5">
-                          <span className="font-semibold text-[#123B36]">Address:</span> {ngo.address}
-                        </p>
-                      )}
-                      {ngo.contact_phone && (
-                        <p className="text-xs text-[#123B36] font-medium mt-0.5">
-                          📞 {ngo.contact_phone}
-                        </p>
-                      )}
-                    </div>
-
-                    <button
-                      onClick={() => handleAssign(ngo.id)}
-                      disabled={isJoined || isClosed}
-                      className={`mt-4 px-4 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm ${
-                        isJoined
-                          ? "bg-[#E3EDE8] text-[#1B4332] cursor-default shadow-none"
-                          : isClosed
-                          ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed shadow-none"
-                          : isPriority
-                          ? "bg-red-600 hover:bg-red-700 text-white"
-                          : "bg-[#1B4332] hover:bg-[#122E22] text-white"
-                      }`}
-                    >
-                      {isJoined
-                        ? "Joined"
-                        : isClosed
-                        ? `Status: ${ngo.status}`
-                        : "Join Mission"}
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
         </div>
       </div>
       </div>

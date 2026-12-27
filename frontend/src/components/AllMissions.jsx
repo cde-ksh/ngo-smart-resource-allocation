@@ -5,14 +5,22 @@ import {
   Building2,
   Clock,
   Globe,
+  LayoutGrid,
+  List,
   MapPin,
   Phone,
   Search,
   Users,
 } from "lucide-react";
-import { getNgos, getRequests, getStoredNgo } from "../api/api";
+import {
+  getNgos,
+  getRequests,
+  getStoredNgo,
+  getStoredVolunteer,
+} from "../api/api";
 import { fuzzyScore } from "../utils/fuzzySearch";
 import NGOHeader from "./NGOHeader";
+import VolunteerHeader from "./VolunteerHeader";
 
 const URGENCY_OPTIONS = [
   { value: "all", label: "Urgency: All" },
@@ -209,7 +217,8 @@ function RoundedDropdown({
   );
 }
 
-function AllMissions() {
+function AllMissions({ viewerRole = "ngo" }) {
+  const isVolunteer = viewerRole === "volunteer";
   const [missions, setMissions] = useState([]);
   const [ngoMap, setNgoMap] = useState({});
   const [ngoCoords, setNgoCoords] = useState(null);
@@ -220,6 +229,23 @@ function AllMissions() {
   const [urgencyFilter, setUrgencyFilter] = useState("all");
   const [sortBy, setSortBy] = useState("");
   const [sortDir, setSortDir] = useState("asc");
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem("madad_all_missions_view");
+      return saved === "list" ? "list" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
+
+  const handleViewMode = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem("madad_all_missions_view", mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const close = (e) => {
@@ -232,7 +258,8 @@ function AllMissions() {
   }, []);
 
   const storedNgo = getStoredNgo();
-  const activeNgoId = storedNgo?.id;
+  const storedVol = getStoredVolunteer();
+  const activeNgoId = !isVolunteer ? storedNgo?.id : null;
 
   useEffect(() => {
     let active = true;
@@ -258,6 +285,21 @@ function AllMissions() {
           map[n.id] = n.organization_name;
         });
         setNgoMap(map);
+
+        if (isVolunteer) {
+          if (storedVol?.latitude != null && storedVol?.longitude != null) {
+            setNgoCoords({
+              lat: Number(storedVol.latitude),
+              lng: Number(storedVol.longitude),
+            });
+          } else {
+            const volLoc = lookupCityCoords(
+              [storedVol?.district, storedVol?.state].filter(Boolean).join(", ")
+            );
+            if (volLoc) setNgoCoords(volLoc);
+          }
+          return;
+        }
 
         const currentNgo = ngos.find((n) => Number(n.id) === Number(activeNgoId));
         const locStr = currentNgo?.location || storedNgo?.location || "";
@@ -304,7 +346,7 @@ function AllMissions() {
     return () => {
       active = false;
     };
-  }, [activeNgoId, storedNgo?.location]);
+  }, [activeNgoId, isVolunteer, storedNgo?.location, storedVol?.district, storedVol?.latitude, storedVol?.longitude, storedVol?.state]);
 
   const enriched = useMemo(() => {
     return missions.map((m) => {
@@ -404,7 +446,7 @@ function AllMissions() {
 
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
-      <NGOHeader />
+      {isVolunteer ? <VolunteerHeader /> : <NGOHeader />}
       <main className="relative z-10 max-w-7xl mx-auto p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -497,6 +539,39 @@ function AllMissions() {
               </button>
             </div>
 
+            <div
+              className="inline-flex items-center p-0.5 rounded-full bg-white/80 border border-[#A9CDB8] shrink-0"
+              role="group"
+              aria-label="View mode"
+            >
+              <button
+                type="button"
+                onClick={() => handleViewMode("grid")}
+                title="Grid view"
+                aria-pressed={viewMode === "grid"}
+                className={`p-1.5 rounded-full transition cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-[#123B36] text-white shadow-sm"
+                    : "text-[#3E615B] hover:text-[#123B36]"
+                }`}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewMode("list")}
+                title="List view"
+                aria-pressed={viewMode === "list"}
+                className={`p-1.5 rounded-full transition cursor-pointer ${
+                  viewMode === "list"
+                    ? "bg-[#123B36] text-white shadow-sm"
+                    : "text-[#3E615B] hover:text-[#123B36]"
+                }`}
+              >
+                <List size={15} />
+              </button>
+            </div>
+
             <span className="text-xs font-semibold px-3 py-2 rounded-full bg-white/85 border border-[#A9CDB8] text-[#123B36]">
               {filtered.length} {filtered.length === 1 ? "Mission" : "Missions"}
             </span>
@@ -510,6 +585,116 @@ function AllMissions() {
         ) : filtered.length === 0 ? (
           <div className="bg-white/60 border border-[#A9CDB8]/80 rounded-2xl p-8 text-sm text-[#3E615B] text-center">
             No active missions match your current filter.
+          </div>
+        ) : viewMode === "list" ? (
+          <div className="flex flex-col gap-3">
+            {filtered.map((m) => {
+              const urgency = (m.urgency || "medium").toLowerCase();
+              const isOwn =
+                activeNgoId != null && Number(m.ngo_id) === Number(activeNgoId);
+              const skills = (m.required_skills || "")
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const ngoName =
+                ngoMap[m.ngo_id] || (m.ngo_id ? `NGO #${m.ngo_id}` : "Partner NGO");
+
+              return (
+                <div
+                  key={m.id}
+                  className="bg-white/40 backdrop-blur-xs border border-white/75 rounded-2xl px-5 py-4 shadow-[0_8px_22px_rgba(18,59,54,0.07),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:bg-white/60 hover:shadow-[0_14px_30px_rgba(18,59,54,0.14)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8] text-[#123B36]">
+                        <Building2 size={11} className="text-[#3E8E7E]" />
+                        {ngoName}
+                        {isOwn ? " (Yours)" : ""}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full shrink-0 ${
+                          URGENCY_BADGE[urgency] || URGENCY_BADGE.medium
+                        }`}
+                      >
+                        {urgency}
+                      </span>
+                      <span className="capitalize text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/75 border border-[#A9CDB8] text-[#123B36]">
+                        {m.status || "pending"}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-base font-bold text-[#123B36] leading-snug">
+                        {m.title}
+                      </h3>
+                      {m.description && (
+                        <p className="text-xs text-[#3E615B] line-clamp-1 mt-0.5">
+                          {m.description}
+                        </p>
+                      )}
+                    </div>
+
+                    {skills.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {skills.map((skill, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/75 border border-[#A9CDB8]/80 text-[#123B36]"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap lg:flex-col lg:items-end justify-between gap-x-5 gap-y-1.5 text-xs text-[#3E615B] lg:min-w-[240px] lg:border-l lg:border-[#A9CDB8]/50 lg:pl-5 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#A9CDB8]/50">
+                    <div className="flex items-center gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <MapPin size={12} className="text-[#3E8E7E] shrink-0" />
+                        <span>
+                          {[m.district, m.state].filter(Boolean).join(", ") || "Location TBD"}
+                        </span>
+                      </span>
+                      {m._distanceKm != null && (
+                        <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#3E8E7E]/10 text-[#123B36] border border-[#A9CDB8]/70">
+                          {m._distanceKm < 1
+                            ? `${Math.round(m._distanceKm * 1000)} m`
+                            : `${m._distanceKm.toFixed(1)} km`}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="flex items-center gap-1.5">
+                      <Users size={12} className="text-[#3E8E7E]" />
+                      Team needed:{" "}
+                      <strong className="text-[#123B36]">
+                        {m.volunteers_required || 1}
+                      </strong>
+                    </span>
+
+                    {(m.is_immediate || m.estimated_duration) && (
+                      <span className="flex items-center gap-1.5 text-[11px]">
+                        <Clock size={12} className="text-[#3E8E7E] shrink-0" />
+                        <span>
+                          {m.is_immediate ? "Immediate" : m.start_datetime}
+                          {m.estimated_duration ? ` • ${m.estimated_duration}` : ""}
+                        </span>
+                      </span>
+                    )}
+
+                    {(m.contact_name || m.contact_phone) && (
+                      <span className="flex items-center gap-1.5 text-[11px]">
+                        <Phone size={12} className="text-[#3E8E7E] shrink-0" />
+                        <span>
+                          {[m.contact_name, m.contact_phone].filter(Boolean).join(" • ")}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
