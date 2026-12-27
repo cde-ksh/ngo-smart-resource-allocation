@@ -214,9 +214,21 @@ function AllMissions() {
   const [ngoCoords, setNgoCoords] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
   const [urgencyFilter, setUrgencyFilter] = useState("all");
   const [sortBy, setSortBy] = useState("");
   const [sortDir, setSortDir] = useState("asc");
+
+  useEffect(() => {
+    const close = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
 
   const storedNgo = getStoredNgo();
   const activeNgoId = storedNgo?.id;
@@ -358,6 +370,35 @@ function AllMissions() {
     return list;
   }, [enriched, ngoMap, search, urgencyFilter, sortBy, sortDir]);
 
+  const suggestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const seen = new Set();
+    const items = [];
+    const pushItem = (label, type) => {
+      const cleaned = (label || "").trim();
+      if (!cleaned) return;
+      const key = `${type}:${cleaned.toLowerCase()}`;
+      if (seen.has(key)) return;
+      if (!cleaned.toLowerCase().includes(q)) return;
+      seen.add(key);
+      items.push({ label: cleaned, type });
+    };
+
+    missions.forEach((m) => {
+      pushItem(m.title, "Mission");
+      pushItem(ngoMap[m.ngo_id], "NGO");
+      pushItem(m.district, "City");
+      pushItem(m.state, "State");
+      (m.required_skills || "")
+        .split(",")
+        .forEach((skill) => pushItem(skill, "Skill"));
+    });
+    Object.values(ngoMap).forEach((name) => pushItem(name, "NGO"));
+
+    return items.slice(0, 8);
+  }, [missions, ngoMap, search]);
+
   return (
     <div className="min-h-screen bg-[#E4EEEA] text-[#123B36]">
       <NGOHeader />
@@ -374,7 +415,7 @@ function AllMissions() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+            <div className="relative" ref={searchRef}>
               <Search
                 size={15}
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#3E615B]"
@@ -382,10 +423,38 @@ function AllMissions() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSearchOpen(false);
+                }}
                 placeholder="Search mission, NGO, or city..."
-                className="pl-9 pr-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm text-[#123B36] placeholder-[#3E615B]/70 focus:outline-none focus:border-[#3E8E7E] w-60"
+                className="pl-9 pr-4 py-2 rounded-full bg-white/80 border border-[#A9CDB8] text-sm text-[#123B36] placeholder-[#3E615B]/70 focus:outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition w-72"
               />
+              {searchOpen && suggestions.length > 0 && (
+                <ul className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-64 py-1">
+                  {suggestions.map((s) => (
+                    <li key={`${s.type}:${s.label}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch(s.label);
+                          setSearchOpen(false);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-sm text-[#123B36] hover:bg-[#E4EEEA]/80 flex items-center justify-between gap-3 transition cursor-pointer"
+                      >
+                        <span className="truncate">{s.label}</span>
+                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#3E615B]">
+                          {s.type}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <RoundedDropdown
