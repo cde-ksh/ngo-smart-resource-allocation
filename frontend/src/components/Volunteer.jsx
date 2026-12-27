@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 import {
   assignVolunteer,
   getRequests,
@@ -9,7 +9,87 @@ import {
   getVolunteers,
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
+import { fuzzyScore } from "../utils/fuzzySearch";
 import NGOHeader from "./NGOHeader";
+
+const STATUS_OPTIONS = [
+  { value: "all", label: "All Statuses" },
+  { value: "available", label: "Available" },
+  { value: "busy", label: "Busy" },
+];
+
+function StatusDropdown({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
+  const ref = useRef(null);
+  const activeOption = options.find((o) => o.value === value) || options[0];
+
+  useEffect(() => {
+    const close = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const toggleOpen = () => {
+    if (!open && ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      const needed = Math.min(options.length * 40 + 12, 240);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUp(spaceBelow < needed && spaceAbove > spaceBelow);
+    }
+    setOpen((prev) => !prev);
+  };
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={toggleOpen}
+        className="min-w-[144px] px-4 py-2 rounded-full bg-white/85 border border-[#A9CDB8] text-sm font-medium text-[#123B36] flex items-center justify-between gap-2.5 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition cursor-pointer"
+      >
+        <span className="truncate">{activeOption?.label}</span>
+        <span
+          className={`text-[10px] transition-transform shrink-0 ${open ? "rotate-180" : ""}`}
+        >
+          ▼
+        </span>
+      </button>
+      {open && (
+        <ul
+          className={`absolute left-0 right-0 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-60 py-1 ${
+            openUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <li key={opt.value}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition cursor-pointer ${
+                    isSelected
+                      ? "bg-[#E4EEEA] text-[#123B36] font-semibold"
+                      : "text-[#3E615B] hover:bg-[#E4EEEA]/60"
+                  }`}
+                >
+                  <span className="whitespace-nowrap">{opt.label}</span>
+                  {isSelected && <span className="text-xs">✓</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function Volunteer() {
   const navigate = useNavigate();
@@ -18,7 +98,49 @@ function Volunteer() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
   const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    const close = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const suggestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const seen = new Set();
+    const items = [];
+    const pushItem = (label, type) => {
+      const cleaned = (label || "").trim();
+      if (!cleaned) return;
+      const key = `${type}:${cleaned.toLowerCase()}`;
+      if (seen.has(key)) return;
+      const score = fuzzyScore(cleaned, q);
+      if (score === null) return;
+      seen.add(key);
+      items.push({ label: cleaned, type, score });
+    };
+
+    volunteers.forEach((v) => {
+      pushItem(v.name, "Volunteer");
+      pushItem(v.role, "Role");
+      pushItem(v.district, "City");
+      pushItem(v.state, "State");
+      (v.skills || "")
+        .split(",")
+        .forEach((skill) => pushItem(skill, "Skill"));
+    });
+
+    items.sort((a, b) => a.score - b.score || a.label.localeCompare(b.label));
+    return items.slice(0, 8);
+  }, [volunteers, search]);
   const [assignTarget, setAssignTarget] = useState(null);
   const [rankedMissions, setRankedMissions] = useState([]);
   const [selectedRequestId, setSelectedRequestId] = useState("");
@@ -167,23 +289,53 @@ function Volunteer() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="text"
-            placeholder="Search volunteers, skills..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="bg-white/85 border border-[#A9CDB8] px-4 py-2 rounded-full text-sm outline-none text-[#123B36] placeholder:text-[#3E615B]/70 focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
-          />
+          <div className="relative" ref={searchRef}>
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#3E615B]"
+            />
+            <input
+              type="text"
+              placeholder="Search volunteers, skills..."
+              value={search}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setSearchOpen(false);
+              }}
+              className="w-64 bg-white/85 border border-[#A9CDB8] pl-9 pr-4 py-2 rounded-full text-sm outline-none text-[#123B36] placeholder:text-[#3E615B]/70 focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition"
+            />
+            {searchOpen && suggestions.length > 0 && (
+              <ul className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.16)] overflow-y-auto max-h-64 py-1">
+                {suggestions.map((s) => (
+                  <li key={`${s.type}:${s.label}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch(s.label);
+                        setSearchOpen(false);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-sm text-[#123B36] hover:bg-[#E4EEEA]/80 flex items-center justify-between gap-3 transition cursor-pointer"
+                    >
+                      <span className="truncate">{s.label}</span>
+                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#3E615B]">
+                        {s.type}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-          <select
+          <StatusDropdown
             value={filterAvailability}
-            onChange={(e) => setFilterAvailability(e.target.value)}
-            className="bg-white/85 border border-[#A9CDB8] px-4 py-2 rounded-full text-sm text-[#123B36] outline-none focus:border-[#123B36] focus:ring-2 focus:ring-[#123B36]/15"
-          >
-            <option value="all">All Statuses</option>
-            <option value="available">Available</option>
-            <option value="busy">Busy</option>
-          </select>
+            options={STATUS_OPTIONS}
+            onChange={setFilterAvailability}
+          />
 
           <div className="inline-flex rounded-full border border-[#A9CDB8] bg-white/85 p-0.5 text-xs font-semibold">
             <button

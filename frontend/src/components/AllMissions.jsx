@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { getNgos, getRequests, getStoredNgo } from "../api/api";
+import { fuzzyScore } from "../utils/fuzzySearch";
 import NGOHeader from "./NGOHeader";
 
 const URGENCY_OPTIONS = [
@@ -380,9 +381,10 @@ function AllMissions() {
       if (!cleaned) return;
       const key = `${type}:${cleaned.toLowerCase()}`;
       if (seen.has(key)) return;
-      if (!cleaned.toLowerCase().includes(q)) return;
+      const score = fuzzyScore(cleaned, q);
+      if (score === null) return;
       seen.add(key);
-      items.push({ label: cleaned, type });
+      items.push({ label: cleaned, type, score });
     };
 
     missions.forEach((m) => {
@@ -396,6 +398,7 @@ function AllMissions() {
     });
     Object.values(ngoMap).forEach((name) => pushItem(name, "NGO"));
 
+    items.sort((a, b) => a.score - b.score || a.label.localeCompare(b.label));
     return items.slice(0, 8);
   }, [missions, ngoMap, search]);
 
