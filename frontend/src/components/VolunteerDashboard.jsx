@@ -24,6 +24,7 @@ import {
 } from "../api/api";
 import { useToast } from "../utils/toastContext";
 import VolunteerHeader from "./VolunteerHeader";
+import MissionDetailModal from "./MissionDetailModal";
 
 const redPinIcon = L.divIcon({
   className: "custom-red-pin",
@@ -63,6 +64,7 @@ function VolunteerDashboard() {
   const [allMissions, setAllMissions] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [noProfileYet, setNoProfileYet] = useState(false);
+  const [selectedMission, setSelectedMission] = useState(null);
 
   const loadedIdRef = useRef(null);
 
@@ -375,7 +377,16 @@ function VolunteerDashboard() {
                   return (
                     <div
                       key={`rec-${rec.id}`}
-                      className={`p-4 rounded-xl flex flex-col justify-between backdrop-blur-xs transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] border ${
+                      onClick={() => setSelectedMission(rec)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedMission(rec);
+                        }
+                      }}
+                      className={`p-4 rounded-xl flex flex-col justify-between backdrop-blur-xs transition-all duration-200 hover:-translate-y-1 hover:scale-[1.02] border cursor-pointer ${
                         isCritical
                           ? "bg-red-50/50 border-red-300/90 border-l-4 border-l-red-600 shadow-[0_12px_28px_rgba(185,28,28,0.14)] hover:shadow-[0_18px_36px_rgba(185,28,28,0.22)]"
                           : isHigh
@@ -453,7 +464,10 @@ function VolunteerDashboard() {
                       <button
                         type="button"
                         disabled={isJoined}
-                        onClick={() => handleAssign(rec.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAssign(rec.id);
+                        }}
                         className={`mt-3 w-full py-2 rounded-lg text-sm font-semibold transition shadow-sm ${
                           isJoined
                             ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed"
@@ -473,6 +487,35 @@ function VolunteerDashboard() {
         </div>
       </div>
       </div>
+
+      <MissionDetailModal
+        mission={selectedMission}
+        onClose={() => setSelectedMission(null)}
+        primaryAction={
+          selectedMission && (
+            <button
+              type="button"
+              disabled={profile.assigned_request_id === selectedMission.id}
+              onClick={async () => {
+                await handleAssign(selectedMission.id);
+                setSelectedMission(null);
+              }}
+              className={`px-5 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                profile.assigned_request_id === selectedMission.id
+                  ? "bg-[#EFECE6] text-[#5C6360] cursor-not-allowed"
+                  : selectedMission.urgency === "critical" ||
+                    selectedMission.urgency === "high"
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-[#123B36] hover:bg-[#1B4332] text-white"
+              }`}
+            >
+              {profile.assigned_request_id === selectedMission.id
+                ? "Joined"
+                : "Go to Location"}
+            </button>
+          )
+        }
+      />
     </div>
   );
 }

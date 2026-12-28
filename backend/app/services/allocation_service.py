@@ -203,7 +203,7 @@ def score_volunteer_for_request(
     volunteer,
     request,
     req_skills: list[str] | None = None,
-    allow_unskilled_urgent: bool = True,
+    allow_unskilled_urgent: bool = False,
 ) -> dict | None:
     """
     Unified volunteer scoring used by both quick-match preview
@@ -362,10 +362,13 @@ def allocate_volunteers_to_request(
     )
 
     scored_volunteers = []
-    fallback_volunteers = []
 
     # ---------------------------------
     # SINGLE-PASS SCORING
+    # Only genuinely favourable candidates qualify:
+    # - known coordinates within MAX_DISTANCE
+    # - at least 1 matched skill
+    # - available & idle
     # ---------------------------------
 
     for volunteer in available_volunteers:
@@ -386,7 +389,7 @@ def allocate_volunteers_to_request(
             volunteer,
             request,
             req_skills=req_skills,
-            allow_unskilled_urgent=True,
+            allow_unskilled_urgent=False,
         )
 
         if scored is None:
@@ -399,18 +402,8 @@ def allocate_volunteers_to_request(
         rainfall = scored["rainfall"]
         missing_coords = scored["missing_coords"]
 
-        # collect out-of-range or unknown-location candidates in case
-        # no nearby verified volunteers qualify
-        if missing_coords or distance > MAX_DISTANCE:
-            fallback_volunteers.append({
-                "volunteer": volunteer,
-                "score": score,
-                "distance": distance,
-                "matched_skills": matched_skills,
-                "reason": "fallback allocation (location unknown)"
-                if missing_coords
-                else "fallback allocation",
-            })
+        # Strictly require known location within MAX_DISTANCE and >= 1 matched skill
+        if missing_coords or distance > MAX_DISTANCE or matched_skills < 1:
             continue
 
         # ---------------------------------
@@ -456,15 +449,8 @@ def allocate_volunteers_to_request(
         })
 
     # ---------------------------------
-    # FALLBACK LOGIC
-    # (relaxed distance filter)
-    # ---------------------------------
-
-    if not scored_volunteers:
-        scored_volunteers = fallback_volunteers
-
-    # ---------------------------------
-    # SORT + SELECT TOP VOLUNTEERS
+    # SORT + SELECT TOP FAVOURABLE VOLUNTEERS
+    # (never pads with far or unskilled candidates)
     # ---------------------------------
 
     scored_volunteers.sort(

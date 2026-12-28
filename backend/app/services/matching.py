@@ -1,4 +1,5 @@
 from app.services.allocation_service import (
+    MAX_DISTANCE,
     parse_skills,
     score_volunteer_for_request,
 )
@@ -6,8 +7,11 @@ from app.services.allocation_service import (
 
 def match_volunteers(request, volunteers):
     """
-    Rank volunteers for a mission using the shared weighted scoring function
-    so quick-match preview matches auto-allocation exactly.
+    Rank only genuinely favourable volunteers for a mission:
+    - known coordinates within MAX_DISTANCE km
+    - at least 1 matched skill
+    Uses the shared weighted scoring function so preview matches
+    auto-allocation exactly.
     """
     results = []
     req_skills = parse_skills(getattr(request, "required_skills", None))
@@ -17,9 +21,17 @@ def match_volunteers(request, volunteers):
             v,
             request,
             req_skills=req_skills,
-            allow_unskilled_urgent=True,
+            allow_unskilled_urgent=False,
         )
         if scored is None:
+            continue
+
+        # Only recommend nearby volunteers with real skill overlap
+        if (
+            scored.get("missing_coords")
+            or scored["distance_km"] > MAX_DISTANCE
+            or scored["matched_skills"] < 1
+        ):
             continue
 
         active_tasks = getattr(v, "active_tasks", 0) or 0

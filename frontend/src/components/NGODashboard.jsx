@@ -470,7 +470,10 @@ const NGODashboard = () => {
           !(Number(c?.volunteer?.active_tasks) > 0)
       );
       if (candidates.length === 0) {
-        showToast("No available volunteers remaining for this mission", "info");
+        showToast(
+          "No favourable nearby volunteers with matching skills found (within 50 km)",
+          "info"
+        );
         return;
       }
 
@@ -877,16 +880,16 @@ const NGODashboard = () => {
             </div>
           ) : (
             <div className="overflow-x-auto bg-white/50 backdrop-blur-md border border-white/75 rounded-2xl p-4 shadow-[0_14px_32px_rgba(18,59,54,0.12),inset_0_1px_1px_rgba(255,255,255,0.85)] custom-scrollbar">
-              <table className="w-full min-w-[960px] text-left">
+              <table className="w-full min-w-[1060px] text-left border-collapse">
                 <thead>
-                  <tr className="text-[#3E615B] text-[11px] uppercase tracking-wider">
-                    <th className="pb-3 pr-3">Mission &amp; Details</th>
-                    <th className="pb-3 pr-3">Location &amp; Contact</th>
-                    <th className="pb-3 pr-3">Skills &amp; Team</th>
-                    <th className="pb-3 pr-3">Schedule</th>
-                    <th className="pb-3 pr-3">Urgency</th>
-                    <th className="pb-3 pr-3">Status</th>
-                    <th className="pb-3">Actions</th>
+                  <tr className="text-[#3E615B] text-[11px] uppercase tracking-wider border-b border-[#A9CDB8]/60">
+                    <th className="pb-3 pr-3 w-[24%]">Mission &amp; Details</th>
+                    <th className="pb-3 px-3 w-[19%]">Location &amp; Contact</th>
+                    <th className="pb-3 px-3 w-[14%]">Skills &amp; Team</th>
+                    <th className="pb-3 px-3 w-[11%]">Schedule</th>
+                    <th className="pb-3 px-3 text-center w-[7%]">Urgency</th>
+                    <th className="pb-3 px-3 text-center w-[7%]">Status</th>
+                    <th className="pb-3 pl-3 text-right w-[18%]">Actions</th>
                   </tr>
                 </thead>
 
@@ -932,33 +935,36 @@ const NGODashboard = () => {
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 pr-3 text-[#3E615B] text-xs space-y-1 max-w-[220px]">
-                        <div className="font-semibold text-[#123B36]">
+                      <td className="py-4 px-3 text-[#3E615B] text-xs space-y-1 max-w-[220px]">
+                        <div className="font-semibold text-[#123B36] leading-snug">
                           {[m.district, m.state].filter(Boolean).join(", ") || "Unspecified"}
                         </div>
                         {m.address && (
-                          <div className="text-[11px] text-[#3E615B]">{m.address}</div>
+                          <div className="text-[11px] text-[#3E615B] leading-snug">{m.address}</div>
                         )}
-                        {(m.contact_name || m.contact_phone) && (
-                          <div className="text-[11px] text-[#123B36] font-medium">
-                            {m.contact_name ? `${m.contact_name}` : ""}
-                            {m.contact_name && m.contact_phone ? " · " : ""}
-                            {m.contact_phone ? `📞 ${m.contact_phone}` : ""}
+                        {m.contact_name && (
+                          <div className="text-[11px] text-[#123B36] font-medium pt-0.5">
+                            {m.contact_name}
+                          </div>
+                        )}
+                        {m.contact_phone && (
+                          <div className="text-[11px] text-[#3E615B] whitespace-nowrap">
+                            📞 {m.contact_phone}
                           </div>
                         )}
                         {m.transport_requirement && (
-                          <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/60 border border-[#A9CDB8]/70 text-[#3E615B]">
+                          <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-white/70 border border-[#A9CDB8]/70 text-[#3E615B] mt-0.5">
                             {m.transport_requirement}
                           </span>
                         )}
                       </td>
-                      <td className="py-4 pr-3 max-w-[200px]">
+                      <td className="py-4 px-3 max-w-[180px]">
                         <div className="flex flex-wrap gap-1 mb-1.5">
                           {skillList.length > 0 ? (
                             skillList.map((skill, i) => (
                               <span
                                 key={i}
-                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36]"
+                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] text-[#123B36] whitespace-nowrap"
                               >
                                 {skill}
                               </span>
@@ -967,7 +973,7 @@ const NGODashboard = () => {
                             <span className="text-xs text-[#3E615B]">—</span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#3E615B] font-medium">
+                        <p className="text-[11px] text-[#3E615B] font-medium whitespace-nowrap">
                           Allocated:{" "}
                           <strong className="text-[#123B36]">
                             {
@@ -979,13 +985,13 @@ const NGODashboard = () => {
                           </strong>
                         </p>
                       </td>
-                      <td className="py-4 pr-3 text-xs text-[#3E615B] whitespace-nowrap">
+                      <td className="py-4 px-3 text-xs text-[#3E615B] whitespace-nowrap">
                         {m.is_immediate || !m.start_datetime ? (
-                          <span className="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#800020]/10 text-[#800020]">
+                          <span className="inline-flex items-center justify-center h-6 text-[10px] font-bold uppercase px-2.5 rounded-full bg-[#800020]/10 text-[#800020] leading-none">
                             Immediate
                           </span>
                         ) : (
-                          <div className="font-medium text-[#123B36]">
+                          <div className="font-medium text-[#123B36] h-6 flex items-center">
                             {m.start_datetime.replace("T", " ")}
                           </div>
                         )}
@@ -995,9 +1001,9 @@ const NGODashboard = () => {
                           </div>
                         )}
                       </td>
-                      <td className="py-4 pr-3">
+                      <td className="py-4 px-3 text-center">
                         <span
-                          className={`uppercase text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                          className={`inline-flex items-center justify-center h-6 uppercase text-[10px] font-bold px-2.5 rounded-full whitespace-nowrap leading-none ${
                             m.urgency === "critical"
                               ? "bg-red-600 text-white"
                               : m.urgency === "high"
@@ -1008,9 +1014,9 @@ const NGODashboard = () => {
                           {m.urgency}
                         </span>
                       </td>
-                      <td className="py-4 pr-3">
+                      <td className="py-4 px-3 text-center">
                         <span
-                          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full capitalize ${
+                          className={`inline-flex items-center justify-center h-6 text-xs font-semibold px-2.5 rounded-full capitalize whitespace-nowrap leading-none ${
                             m.status === "completed"
                               ? "bg-[#E3EDE8] text-[#1B4332]"
                               : m.status === "assigned"
@@ -1021,32 +1027,30 @@ const NGODashboard = () => {
                           {m.status}
                         </span>
                       </td>
-                      <td className="py-4 pr-4 align-top">
-                        <div className="flex items-center gap-2">
+                      <td className="py-4 pl-3 align-top">
+                        <div className="flex items-center justify-end gap-2">
                           {m.status !== "completed" && m.status !== "cancelled" && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => handleAllocate(m)}
-                                title={
-                                  m.urgency === "high" || m.urgency === "critical"
-                                    ? "Optional auto-allocation (or assign willing volunteers directly)"
-                                    : "Auto-allocate best volunteers"
-                                }
-                                className="bg-[#1B4332] hover:bg-[#122E22] text-white px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1"
+                                title="Auto-allocate best nearby volunteers with matching skills"
+                                className="h-8 bg-[#123B36] hover:bg-[#1B4332] text-white px-3 rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                               >
-                                {m.urgency === "high" || m.urgency === "critical"
-                                  ? "Auto-Allocate"
-                                  : "Allocate"}
+                                Auto-Allocate
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleMatchPreview(m)}
-                                className="bg-[#EFECE6] hover:bg-[#E5E1D8] border border-[#DCD8D0] text-[#1C1F1E] px-3 py-1 rounded-lg text-xs font-medium transition"
+                                className="h-8 bg-[#3E8E7E]/15 hover:bg-[#3E8E7E] text-[#123B36] hover:text-white border border-[#3E8E7E]/60 px-3 rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                               >
+                                <Users size={12} />
                                 Willing Volunteers
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleFulfill(m.id)}
-                                className="bg-[#E3EDE8] hover:bg-[#1B4332] hover:text-white text-[#1B4332] px-3 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1"
+                                className="h-8 bg-[#E3EDE8] hover:bg-[#1B4332] hover:text-white text-[#1B4332] border border-[#A9CDB8]/70 px-3 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                               >
                                 <CheckCircle2 size={12} />
                                 Fulfill
@@ -1054,9 +1058,10 @@ const NGODashboard = () => {
                             </>
                           )}
                           <button
+                            type="button"
                             onClick={() => handleDelete(m.id)}
                             title="Delete mission"
-                            className="text-[#5C6360] hover:text-[#B84A39] p-1 rounded transition"
+                            className="h-8 w-8 inline-flex items-center justify-center text-[#5C6360] hover:text-[#B84A39] hover:bg-red-50/70 rounded-lg transition cursor-pointer shrink-0"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1922,9 +1927,10 @@ const NGODashboard = () => {
                     <span className="font-semibold text-[#123B36]">
                       &ldquo;{allocationConfirm.mission.title}&rdquo;
                     </span>{" "}
-                    • {allocationConfirm.selected.length} selected (
-                    {allocationConfirm.alreadyAssigned}/{allocationConfirm.required}{" "}
-                    already allocated)
+                    • {allocationConfirm.selected.length} favourable match
+                    {allocationConfirm.selected.length === 1 ? "" : "es"} within
+                    50 km ({allocationConfirm.alreadyAssigned}/
+                    {allocationConfirm.required} already allocated)
                   </p>
                 </div>
                 <button

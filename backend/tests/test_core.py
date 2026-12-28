@@ -136,16 +136,16 @@ class TestMatchingAndWeights(unittest.TestCase):
         )
         far_busy_foot = SimpleNamespace(
             id=2,
-            name="Far Busy Foot",
+            name="Farther Busy Foot",
             skills="First Aid",
-            district="Mumbai",
-            state="Maharashtra",
+            district="Gurugram",
+            state="Haryana",
             transport="Public Transit",
             availability=True,
             active_tasks=2,
             assigned_request_id=None,
-            latitude=19.0760,
-            longitude=72.8777,
+            latitude=28.4595,
+            longitude=77.0266,
         )
 
         ranked_high = match_volunteers(request_high, [far_busy_foot, near_idle_car])
@@ -216,6 +216,75 @@ class TestMatchingAndWeights(unittest.TestCase):
             RECOMMEND_URGENCY_BONUS["critical"],
             RECOMMEND_URGENCY_BONUS["low"],
         )
+
+    def test_far_or_unskilled_volunteers_excluded_from_recommendations(self):
+        req = SimpleNamespace(
+            required_skills="Flood Rescue, Medical Aid",
+            urgency="critical",
+            district="East Delhi",
+            transport_requirement="",
+            latitude=28.6279,
+            longitude=77.2947,
+        )
+        local_match = SimpleNamespace(
+            id=1,
+            name="Local Match",
+            skills="Flood Rescue",
+            district="Noida",
+            state="Uttar Pradesh",
+            transport="Bike",
+            availability=True,
+            active_tasks=0,
+            completed_tasks=2,
+            assigned_request_id=None,
+            latitude=28.5355,
+            longitude=77.3910,
+        )
+        far_match = SimpleNamespace(
+            id=2,
+            name="Kochi Match",
+            skills="Flood Rescue, Medical Aid",
+            district="Kochi",
+            state="Kerala",
+            transport="Car",
+            availability=True,
+            active_tasks=0,
+            completed_tasks=8,
+            assigned_request_id=None,
+            latitude=9.9312,
+            longitude=76.2673,
+        )
+        local_unskilled = SimpleNamespace(
+            id=3,
+            name="Local Unskilled",
+            skills="Counseling",
+            district="New Delhi",
+            state="Delhi",
+            transport="Car",
+            availability=True,
+            active_tasks=0,
+            completed_tasks=5,
+            assigned_request_id=None,
+            latitude=28.6139,
+            longitude=77.2090,
+        )
+        no_coords = SimpleNamespace(
+            id=4,
+            name="No Coords",
+            skills="Flood Rescue",
+            district="Delhi",
+            state="Delhi",
+            transport="Car",
+            availability=True,
+            active_tasks=0,
+            completed_tasks=1,
+            assigned_request_id=None,
+            latitude=None,
+            longitude=None,
+        )
+
+        ranked = match_volunteers(req, [far_match, local_unskilled, no_coords, local_match])
+        self.assertEqual([r["volunteer"]["id"] for r in ranked], [1])
 
 
 if __name__ == "__main__":

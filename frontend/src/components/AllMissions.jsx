@@ -13,14 +13,19 @@ import {
   Users,
 } from "lucide-react";
 import {
+  assignVolunteer,
   getNgos,
   getRequests,
   getStoredNgo,
   getStoredVolunteer,
+  getVolunteerById,
+  setStoredVolunteer,
 } from "../api/api";
+import { useToast } from "../utils/toastContext";
 import { fuzzyScore } from "../utils/fuzzySearch";
 import NGOHeader from "./NGOHeader";
 import VolunteerHeader from "./VolunteerHeader";
+import MissionDetailModal from "./MissionDetailModal";
 
 const URGENCY_OPTIONS = [
   { value: "all", label: "Urgency: All" },
@@ -218,6 +223,7 @@ function RoundedDropdown({
 }
 
 function AllMissions({ viewerRole = "ngo" }) {
+  const { showToast } = useToast();
   const isVolunteer = viewerRole === "volunteer";
   const [missions, setMissions] = useState([]);
   const [ngoMap, setNgoMap] = useState({});
@@ -229,6 +235,12 @@ function AllMissions({ viewerRole = "ngo" }) {
   const [urgencyFilter, setUrgencyFilter] = useState("all");
   const [sortBy, setSortBy] = useState("");
   const [sortDir, setSortDir] = useState("asc");
+  const [selectedMission, setSelectedMission] = useState(null);
+  const [joiningId, setJoiningId] = useState(null);
+  const [joinedRequestId, setJoinedRequestId] = useState(() => {
+    const v = getStoredVolunteer();
+    return v?.assigned_request_id ?? null;
+  });
   const [viewMode, setViewMode] = useState(() => {
     try {
       const saved = localStorage.getItem("madad_all_missions_view");
@@ -260,6 +272,38 @@ function AllMissions({ viewerRole = "ngo" }) {
   const storedNgo = getStoredNgo();
   const storedVol = getStoredVolunteer();
   const activeNgoId = !isVolunteer ? storedNgo?.id : null;
+
+  const handleJoin = async (mission) => {
+    const vol = getStoredVolunteer();
+    if (!vol?.id) {
+      showToast("Please log in as a volunteer first", "error");
+      return;
+    }
+    setJoiningId(mission.id);
+    try {
+      await assignVolunteer(mission.id, vol.id);
+      setJoinedRequestId(mission.id);
+      setMissions((prev) =>
+        prev.map((item) =>
+          item.id === mission.id ? { ...item, status: "assigned" } : item
+        )
+      );
+      setSelectedMission((prev) =>
+        prev && prev.id === mission.id ? { ...prev, status: "assigned" } : prev
+      );
+      try {
+        const res = await getVolunteerById(vol.id);
+        if (res?.data) setStoredVolunteer(res.data);
+      } catch {
+        // non-fatal
+      }
+      showToast(`Joined "${mission.title}" successfully`, "success");
+    } catch (err) {
+      showToast(err.message || "Failed to join mission", "error");
+    } finally {
+      setJoiningId(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -602,7 +646,16 @@ function AllMissions({ viewerRole = "ngo" }) {
               return (
                 <div
                   key={m.id}
-                  className="bg-white/40 backdrop-blur-xs border border-white/75 rounded-2xl px-5 py-4 shadow-[0_8px_22px_rgba(18,59,54,0.07),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:bg-white/60 hover:shadow-[0_14px_30px_rgba(18,59,54,0.14)] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  onClick={() => setSelectedMission(m)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedMission(m);
+                    }
+                  }}
+                  className="bg-white/40 backdrop-blur-xs border border-white/75 rounded-2xl px-5 py-4 shadow-[0_8px_22px_rgba(18,59,54,0.07),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:bg-white/60 hover:shadow-[0_14px_30px_rgba(18,59,54,0.14)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer"
                 >
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -691,6 +744,30 @@ function AllMissions({ viewerRole = "ngo" }) {
                         </span>
                       </span>
                     )}
+
+                    {isVolunteer && (
+                      <button
+                        type="button"
+                        disabled={joinedRequestId === m.id || joiningId === m.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleJoin(m);
+                        }}
+                        className={`mt-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                          joinedRequestId === m.id
+                            ? "bg-[#E4EEEA] border border-[#A9CDB8] text-[#3E615B] cursor-not-allowed"
+                            : urgency === "critical" || urgency === "high"
+                            ? "bg-red-600 hover:bg-red-700 text-white shadow-sm"
+                            : "bg-[#123B36] hover:bg-[#1B4332] text-white shadow-sm"
+                        }`}
+                      >
+                        {joinedRequestId === m.id
+                          ? "Joined"
+                          : joiningId === m.id
+                          ? "Joining..."
+                          : "Join Mission"}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -712,7 +789,16 @@ function AllMissions({ viewerRole = "ngo" }) {
               return (
                 <div
                   key={m.id}
-                  className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-5 space-y-3 shadow-[0_12px_28px_rgba(18,59,54,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:bg-white/55 hover:shadow-[0_18px_36px_rgba(18,59,54,0.16)] flex flex-col justify-between"
+                  onClick={() => setSelectedMission(m)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedMission(m);
+                    }
+                  }}
+                  className="bg-white/35 backdrop-blur-xs border border-white/75 rounded-2xl p-5 space-y-3 shadow-[0_12px_28px_rgba(18,59,54,0.08),inset_0_1px_1px_rgba(255,255,255,0.85)] transition-all duration-200 hover:-translate-y-1 hover:bg-white/55 hover:shadow-[0_18px_36px_rgba(18,59,54,0.16)] flex flex-col justify-between cursor-pointer"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
@@ -800,6 +886,30 @@ function AllMissions({ viewerRole = "ngo" }) {
                         </span>
                       </p>
                     )}
+
+                    {isVolunteer && (
+                      <button
+                        type="button"
+                        disabled={joinedRequestId === m.id || joiningId === m.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleJoin(m);
+                        }}
+                        className={`mt-2 w-full py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                          joinedRequestId === m.id
+                            ? "bg-[#E4EEEA] border border-[#A9CDB8] text-[#3E615B] cursor-not-allowed"
+                            : urgency === "critical" || urgency === "high"
+                            ? "bg-red-600 hover:bg-red-700 text-white shadow-sm"
+                            : "bg-[#123B36] hover:bg-[#1B4332] text-white shadow-sm"
+                        }`}
+                      >
+                        {joinedRequestId === m.id
+                          ? "Joined"
+                          : joiningId === m.id
+                          ? "Joining..."
+                          : "Join Mission"}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -807,6 +917,43 @@ function AllMissions({ viewerRole = "ngo" }) {
           </div>
         )}
       </main>
+
+      <MissionDetailModal
+        mission={selectedMission}
+        ngoName={
+          selectedMission
+            ? ngoMap[selectedMission.ngo_id] ||
+              (selectedMission.ngo_id ? `NGO #${selectedMission.ngo_id}` : "Partner NGO")
+            : ""
+        }
+        onClose={() => setSelectedMission(null)}
+        primaryAction={
+          isVolunteer && selectedMission ? (
+            <button
+              type="button"
+              disabled={
+                joinedRequestId === selectedMission.id ||
+                joiningId === selectedMission.id
+              }
+              onClick={() => handleJoin(selectedMission)}
+              className={`px-5 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                joinedRequestId === selectedMission.id
+                  ? "bg-[#E4EEEA] border border-[#A9CDB8] text-[#3E615B] cursor-not-allowed"
+                  : selectedMission.urgency === "critical" ||
+                    selectedMission.urgency === "high"
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-[#123B36] hover:bg-[#1B4332] text-white"
+              }`}
+            >
+              {joinedRequestId === selectedMission.id
+                ? "Joined"
+                : joiningId === selectedMission.id
+                ? "Joining..."
+                : "Join Mission"}
+            </button>
+          ) : null
+        }
+      />
     </div>
   );
 }
