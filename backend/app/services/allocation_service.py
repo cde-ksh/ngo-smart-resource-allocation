@@ -42,7 +42,15 @@ MATCH_WEIGHTS = {
     "availability": _env_float("MATCH_WEIGHT_AVAILABILITY", 20),
     "distance": _env_float("MATCH_WEIGHT_DISTANCE", 0.6),
     "transport": _env_float("MATCH_WEIGHT_TRANSPORT", 15),
+    "experience": _env_float("MATCH_WEIGHT_EXPERIENCE", 2),
     "workload": _env_float("MATCH_WEIGHT_WORKLOAD", 10),
+}
+
+RECOMMEND_URGENCY_BONUS = {
+    "critical": _env_float("RECOMMEND_URGENCY_CRITICAL", 30),
+    "high": _env_float("RECOMMEND_URGENCY_HIGH", 20),
+    "medium": _env_float("RECOMMEND_URGENCY_MEDIUM", 10),
+    "low": _env_float("RECOMMEND_URGENCY_LOW", 0),
 }
 
 MAX_DISTANCE = _env_float("MAX_DISTANCE_KM", 50)  # KM
@@ -151,117 +159,151 @@ def apply_volunteer_assignment(
             )
 
 
+def has_own_transport(transport: str | None) -> bool:
+    t = (transport or "").strip().lower()
+    if not t:
+        return False
+    return any(
+        term in t
+        for term in ("2-wheeler", "two-wheeler", "bike", "4-wheeler", "car", "van", "vehicle")
+    )
+
+
+def transport_bonus(request, volunteer) -> float:
+    req_t = (getattr(request, "transport_requirement", None) or "").strip().lower()
+    vol_has_vehicle = has_own_transport(getattr(volunteer, "transport", None))
+
+    if not req_t or "any" in req_t or "public transit" in req_t or "ngo provides" in req_t:
+        return MATCH_WEIGHTS["transport"] * 0.5 if vol_has_vehicle else 0.0
+    if vol_has_vehicle:
+        return MATCH_WEIGHTS["transport"]
+    return 0.0
+
+
+def get_assigned_volunteer_ids_for_request(request_id: int, db: Session) -> set[int]:
+    active_rows = (
+        db.query(VolunteerAssignments.volunteer_id)
+        .filter(
+            VolunteerAssignments.request_id == request_id,
+            VolunteerAssignments.status == "active",
+        )
+        .all()
+    )
+    assigned_ids = {row[0] for row in active_rows}
+    legacy_rows = (
+        db.query(Volunteers.id)
+        .filter(Volunteers.assigned_request_id == request_id)
+        .all()
+    )
+    assigned_ids.update(row[0] for row in legacy_rows)
+    return assigned_ids
+
+
+def score_volunteer_for_request(
+    volunteer,
+    request,
+    req_skills: list[str] | None = None,
+    allow_unskilled_urgent: bool = True,
+) -> dict | None:
+    """
+    Unified volunteer scoring used by both quick-match preview
+    (GET /match-volunteers/{id}) and auto-allocation (POST /allocation/{id}).
+
+    Factors: matched skills, availability, Haversine distance, transport
+    compatibility, capped experience bonus, active workload penalty
+    (clamped >= 0), and urgency multiplier.
+    """
+    if req_skills is None:
+        req_skills = parse_skills(getattr(request, "required_skills", None))
+
+    volunteer_skills = parse_skills(getattr(volunteer, "skills", None))
+    matched_skills = count_matched_skills(req_skills, volunteer_skills)
+
+    urgency = (getattr(request, "urgency", "medium") or "medium").strip().lower()
+    if (
+        allow_unskilled_urgent
+        and matched_skills == 0
+        and urgency not in ("high", "critical")
+    ):
+        return None
+
+    is_free = bool(getattr(volunteer, "availability", False) and getattr(volunteer, "assigned_request_id", None) is None)
+    base_skill_avail = matched_skills * MATCH_WEIGHTS["skill"] + (
+        MATCH_WEIGHTS["availability"] if is_free else 0.0
+    )
+    if base_skill_avail <= 0:
+        return None
+
+    v_lat = getattr(volunteer, "latitude", None)
+    v_lon = getattr(volunteer, "longitude", None)
+    r_lat = getattr(request, "latitude", None)
+    r_lon = getattr(request, "longitude", None)
+    missing_coords = None in (v_lat, v_lon, r_lat, r_lon)
+
+    distance = calculate_distance(v_lat, v_lon, r_lat, r_lon)
+    distance_bonus = (
+        0.0
+        if missing_coords
+        else max(0.0, MAX_DISTANCE - distance) * MATCH_WEIGHTS["distance"]
+    )
+
+    t_bonus = transport_bonus(request, volunteer)
+
+    completed_tasks = getattr(volunteer, "completed_tasks", 0) or 0
+    experience_bonus = min(completed_tasks, 10) * MATCH_WEIGHTS["experience"]
+
+    active_tasks = getattr(volunteer, "active_tasks", 0) or 0
+    workload_penalty = active_tasks * MATCH_WEIGHTS["workload"]
+
+    # Clamp to >= 0 before applying urgency multiplier so negative scores
+    # are never amplified downward.
+    raw_score = max(
+        0.0,
+        base_skill_avail + distance_bonus + t_bonus + experience_bonus - workload_penalty,
+    )
+
+    urgency_multiplier = URGENCY_WEIGHT.get(urgency, 1)
+    final_score = round(raw_score * urgency_multiplier, 2)
+
+    # Context metadata kept for descriptive reasons (constant per request,
+    # so intentionally excluded from per-volunteer ranking math).
+    district = (getattr(request, "district", "") or "").strip().lower()
+    population = population_map.get(district, 0)
+    rainfall = rainfall_map.get(district, 0)
+
+    return {
+        "score": final_score,
+        "distance_km": round(distance, 2),
+        "matched_skills": matched_skills,
+        "transport_bonus": round(t_bonus, 2),
+        "experience_bonus": round(experience_bonus, 2),
+        "workload_penalty": round(workload_penalty, 2),
+        "urgency_multiplier": urgency_multiplier,
+        "missing_coords": missing_coords,
+        "population": population,
+        "rainfall": rainfall,
+    }
+
+
 def calculate_volunteer_score(
     volunteer,
     request,
     req_skills
 ):
-    score = 0
-
-    volunteer_skills = parse_skills(volunteer.skills)
-
-    # ---------------------------------
-    # SKILL MATCHING
-    # ---------------------------------
-
-    matched_skills = count_matched_skills(req_skills, volunteer_skills)
-
-    if matched_skills == 0 and getattr(request, "urgency", "medium") not in ("high", "critical"):
+    scored = score_volunteer_for_request(
+        volunteer,
+        request,
+        req_skills=req_skills,
+        allow_unskilled_urgent=True,
+    )
+    if scored is None:
         return None
-
-    score += matched_skills * WEIGHTS["skill"]
-
-    # ---------------------------------
-    # DISTANCE SCORE
-    # ---------------------------------
-
-    distance = calculate_distance(
-        volunteer.latitude,
-        volunteer.longitude,
-        request.latitude,
-        request.longitude,
-    )
-
-    distance_score = max(
-        0,
-        (MAX_DISTANCE - distance)
-    )
-
-    score += distance_score * WEIGHTS["distance"]
-
-    # ---------------------------------
-    # EXPERIENCE SCORE
-    # ---------------------------------
-
-    completed_tasks = getattr(
-        volunteer,
-        "completed_tasks",
-        0
-    )
-
-    score += completed_tasks * WEIGHTS["experience"]
-
-    # ---------------------------------
-    # WORKLOAD PENALTY
-    # ---------------------------------
-
-    active_tasks = getattr(
-        volunteer,
-        "active_tasks",
-        0
-    )
-
-    score -= active_tasks * WEIGHTS["workload"]
-
-    # ---------------------------------
-    # CONTEXT SCORE
-    # ---------------------------------
-
-    district = (
-        getattr(request, "district", "") or ""
-    ).strip().lower()
-
-    population = population_map.get(
-        district,
-        0
-    )
-
-    rainfall = rainfall_map.get(
-        district,
-        0
-    )
-
-    if population > 10_000_000:
-        score += 15 * WEIGHTS["population"]
-    elif population > 1_000_000:
-        score += 10 * WEIGHTS["population"]
-    elif population > 500_000:
-        score += 5 * WEIGHTS["population"]
-
-    if rainfall > 200:
-        score += 15 * WEIGHTS["rainfall"]
-    elif rainfall > 100:
-        score += 10 * WEIGHTS["rainfall"]
-    elif rainfall > 50:
-        score += 5 * WEIGHTS["rainfall"]
-
-    # ---------------------------------
-    # URGENCY MULTIPLIER
-    # ---------------------------------
-
-    urgency_multiplier = URGENCY_WEIGHT.get(
-        request.urgency,
-        1
-    )
-
-    score *= urgency_multiplier
-
     return (
-        score,
-        distance,
-        matched_skills,
-        population,
-        rainfall,
+        scored["score"],
+        scored["distance_km"],
+        scored["matched_skills"],
+        scored["population"],
+        scored["rainfall"],
     )
 
 
@@ -296,10 +338,17 @@ def allocate_volunteers_to_request(
         request.volunteers_required or 1
     )
 
+    already_assigned_ids = get_assigned_volunteer_ids_for_request(request_id, db)
+    remaining_needed = max(0, required - len(already_assigned_ids))
+    if remaining_needed == 0:
+        return []
+
     req_skills = parse_skills(request.required_skills)
 
     # ---------------------------------
     # FETCH AVAILABLE VOLUNTEERS
+    # (allows multi-tasking up to MAX_TASKS while excluding anyone
+    # already actively assigned to this same request)
     # ---------------------------------
 
     available_volunteers = (
@@ -307,6 +356,7 @@ def allocate_volunteers_to_request(
         .filter(
             Volunteers.availability == True,
             Volunteers.assigned_request_id == None,
+            (Volunteers.active_tasks == None) | (Volunteers.active_tasks == 0),
         )
         .all()
     )
@@ -319,6 +369,8 @@ def allocate_volunteers_to_request(
     # ---------------------------------
 
     for volunteer in available_volunteers:
+        if volunteer.id in already_assigned_ids:
+            continue
 
         active_tasks = getattr(
             volunteer,
@@ -330,31 +382,34 @@ def allocate_volunteers_to_request(
         if active_tasks >= MAX_TASKS:
             continue
 
-        result = calculate_volunteer_score(
+        scored = score_volunteer_for_request(
             volunteer,
             request,
-            req_skills
+            req_skills=req_skills,
+            allow_unskilled_urgent=True,
         )
 
-        if result is None:
+        if scored is None:
             continue
 
-        (
-            score,
-            distance,
-            matched_skills,
-            population,
-            rainfall,
-        ) = result
+        score = scored["score"]
+        distance = scored["distance_km"]
+        matched_skills = scored["matched_skills"]
+        population = scored["population"]
+        rainfall = scored["rainfall"]
+        missing_coords = scored["missing_coords"]
 
-        # collect out-of-range candidates in case no nearby volunteers qualify
-        if distance > MAX_DISTANCE:
+        # collect out-of-range or unknown-location candidates in case
+        # no nearby verified volunteers qualify
+        if missing_coords or distance > MAX_DISTANCE:
             fallback_volunteers.append({
                 "volunteer": volunteer,
-                "score": round(score, 2),
-                "distance": round(distance, 2),
+                "score": score,
+                "distance": distance,
                 "matched_skills": matched_skills,
-                "reason": "fallback allocation",
+                "reason": "fallback allocation (location unknown)"
+                if missing_coords
+                else "fallback allocation",
             })
             continue
 
@@ -371,6 +426,9 @@ def allocate_volunteers_to_request(
 
         if distance < 10:
             reason.append("nearby")
+
+        if scored["transport_bonus"] > 0:
+            reason.append("transport ready")
 
         if active_tasks == 0:
             reason.append("low workload")
@@ -391,8 +449,8 @@ def allocate_volunteers_to_request(
 
         scored_volunteers.append({
             "volunteer": volunteer,
-            "score": round(score, 2),
-            "distance": round(distance, 2),
+            "score": score,
+            "distance": distance,
             "matched_skills": matched_skills,
             "reason": final_reason,
         })
@@ -414,7 +472,7 @@ def allocate_volunteers_to_request(
         reverse=True
     )
 
-    selected = scored_volunteers[:required]
+    selected = scored_volunteers[:remaining_needed]
 
     if not selected:
         return []
@@ -478,7 +536,6 @@ def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
     volunteer_skills = parse_skills(volunteer.skills)
     vol_district = (volunteer.district or "").strip().lower()
     vol_state = (volunteer.state or "").strip().lower()
-    completed_tasks = getattr(volunteer, "completed_tasks", 0) or 0
 
     recommendations = []
 
@@ -489,7 +546,11 @@ def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
         # 1. Skills (highest priority)
         skill_score = matched_skills * 100
 
-        # 2. Location (district / state)
+        # 2. Urgency priority
+        urgency_key = (req.urgency or "medium").strip().lower()
+        urgency_score = RECOMMEND_URGENCY_BONUS.get(urgency_key, 10)
+
+        # 3. Location (district / state)
         req_district = (req.district or "").strip().lower()
         req_state = (req.state or "").strip().lower()
         location_match = None
@@ -501,7 +562,7 @@ def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
             location_match = "state"
             location_score = 20
 
-        # 3. Distance
+        # 4. Distance
         distance = calculate_distance(
             volunteer.latitude,
             volunteer.longitude,
@@ -510,24 +571,21 @@ def recommend_requests_for_volunteer(volunteer_id: int, db: Session):
         )
         distance_score = max(0.0, MAX_DISTANCE - distance) * 0.5
 
-        # 4. Experience (lowest priority)
-        experience_score = min(completed_tasks, 20) * 0.25
-
         total_score = round(
-            skill_score + location_score + distance_score + experience_score, 2
+            skill_score + urgency_score + location_score + distance_score, 2
         )
 
         reasons = []
         if matched_skills > 0:
             reasons.append(f"{matched_skills} skill match(es)")
+        if urgency_key in ("critical", "high"):
+            reasons.append(f"{urgency_key.capitalize()} urgency")
         if location_match == "district":
             reasons.append("Same district")
         elif location_match == "state":
             reasons.append("Same state")
         if distance < MAX_DISTANCE:
             reasons.append(f"{round(distance, 1)} km away")
-        if completed_tasks > 0:
-            reasons.append(f"{completed_tasks} completed task(s)")
 
         recommendations.append({
             "id": req.id,

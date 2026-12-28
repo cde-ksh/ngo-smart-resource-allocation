@@ -14,11 +14,13 @@ from app.utils.auth import (
 from app.routes.volunteers import _serialize_volunteer
 from app.services.allocation_service import (
     MATCH_WEIGHTS,
+    RECOMMEND_URGENCY_BONUS,
     URGENCY_WEIGHT,
     WEIGHTS,
     calculate_distance,
     count_matched_skills,
     parse_skills,
+    score_volunteer_for_request,
 )
 from app.services.matching import match_volunteers
 
@@ -154,6 +156,66 @@ class TestMatchingAndWeights(unittest.TestCase):
         self.assertGreater(ranked_high[0]["transport_bonus"], ranked_high[1]["transport_bonus"])
         self.assertGreater(ranked_high[1]["workload_penalty"], ranked_high[0]["workload_penalty"])
         self.assertGreater(ranked_high[0]["score"], ranked_low[0]["score"])
+
+    def test_preview_and_allocation_scores_match_exactly(self):
+        req = SimpleNamespace(
+            required_skills="Medical Aid",
+            urgency="high",
+            district="New Delhi",
+            transport_requirement="Own 2-Wheeler (Bike)",
+            latitude=28.6139,
+            longitude=77.2090,
+        )
+        vol = SimpleNamespace(
+            id=5,
+            name="Priya",
+            skills="First Aid",
+            district="New Delhi",
+            state="Delhi",
+            transport="Own 2-Wheeler (Bike)",
+            availability=True,
+            active_tasks=1,
+            completed_tasks=4,
+            assigned_request_id=None,
+            latitude=28.6200,
+            longitude=77.2100,
+        )
+        preview = match_volunteers(req, [vol])[0]
+        direct = score_volunteer_for_request(vol, req)
+        self.assertEqual(preview["score"], direct["score"])
+        self.assertEqual(preview["distance_km"], direct["distance_km"])
+        self.assertEqual(preview["transport_bonus"], direct["transport_bonus"])
+        self.assertEqual(preview["experience_bonus"], direct["experience_bonus"])
+
+    def test_missing_coords_flagged_and_recommendation_urgency(self):
+        req = SimpleNamespace(
+            required_skills="Medical Aid",
+            urgency="critical",
+            district="Delhi",
+            transport_requirement="",
+            latitude=28.6139,
+            longitude=77.2090,
+        )
+        vol_no_coords = SimpleNamespace(
+            id=9,
+            name="No Coords",
+            skills="Medical Aid",
+            district="Delhi",
+            state="Delhi",
+            transport="",
+            availability=True,
+            active_tasks=0,
+            completed_tasks=0,
+            assigned_request_id=None,
+            latitude=None,
+            longitude=None,
+        )
+        scored = score_volunteer_for_request(vol_no_coords, req)
+        self.assertTrue(scored["missing_coords"])
+        self.assertGreater(
+            RECOMMEND_URGENCY_BONUS["critical"],
+            RECOMMEND_URGENCY_BONUS["low"],
+        )
 
 
 if __name__ == "__main__":

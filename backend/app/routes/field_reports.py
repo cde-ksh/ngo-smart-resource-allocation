@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models.assignments import VolunteerAssignments
 from app.models.field_reports import FieldReports
 from app.models.requests import Requests
 from app.models.volunteers import Volunteers
@@ -49,29 +48,18 @@ def create_field_report(
         if not vol:
             raise HTTPException(status_code=404, detail="Volunteer not found")
 
-    # Verify authorization before allowing mission completion
+    # Only the owning NGO can mark a mission as fulfilled & release volunteers
     if payload.mark_completed and req is not None:
-        if user.get("role") == "ngo":
-            if req.ngo_id is not None and req.ngo_id != user.get("sub"):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You can only fulfill requests created by your NGO",
-                )
-        elif user.get("role") == "volunteer":
-            assigned = (
-                db.query(VolunteerAssignments)
-                .filter(
-                    VolunteerAssignments.request_id == req.id,
-                    VolunteerAssignments.volunteer_id == user.get("sub"),
-                    VolunteerAssignments.status == "active",
-                )
-                .first()
+        if user.get("role") != "ngo":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the owning NGO can mark a mission as fulfilled and release volunteers",
             )
-            if not assigned and (not vol or vol.assigned_request_id != req.id):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="You can only mark missions completed that you are assigned to",
-                )
+        if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only fulfill requests created by your NGO",
+            )
 
     report = FieldReports(
         request_id=payload.request_id,

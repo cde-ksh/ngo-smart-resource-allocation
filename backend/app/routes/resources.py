@@ -222,7 +222,7 @@ def allocate_resource_to_request(
     request_id: int,
     payload: ResourceAllocateRequest,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     item = (
         db.query(Resources)
@@ -236,6 +236,18 @@ def allocate_resource_to_request(
     req = db.query(Requests).filter(Requests.id == request_id).first()
     if not req:
         raise HTTPException(status_code=404, detail="Request not found")
+
+    if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only allocate supplies to requests created by your NGO",
+        )
+
+    if req.status in ("completed", "cancelled") or req.is_fulfilled:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot allocate supplies to a {req.status} request",
+        )
 
     if item.expiry_date and item.expiry_date < date.today():
         raise HTTPException(
@@ -304,10 +316,19 @@ def get_resource_recommendations(
     )
     needs_by_req = {n.request_id: n for n in needs_rows}
 
-    ranked = [
-        _score_request_for_resource(item, req, needs_by_req.get(req.id))
-        for req in open_requests
-    ]
+    ranked = []
+    for req in open_requests:
+        need = needs_by_req.get(req.id)
+        scored = _score_request_for_resource(item, req, need)
+        # Skip already-fulfilled supply needs and zero-relevance missions
+        if scored["remaining_needed"] == 0:
+            continue
+        has_unfulfilled_need = (
+            scored["remaining_needed"] is not None and scored["remaining_needed"] > 0
+        )
+        if not scored["matched_terms"] and not has_unfulfilled_need:
+            continue
+        ranked.append(scored)
     ranked.sort(key=lambda r: r["score"], reverse=True)
 
     return {

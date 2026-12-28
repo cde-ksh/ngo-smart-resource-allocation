@@ -1,11 +1,16 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "../utils/leafletSetup";
 import {
+  ArrowDownNarrowWide,
+  ArrowLeftRight,
+  ArrowUpWideNarrow,
   LayoutDashboard,
   Map,
+  MapPin,
   Search,
   Plus,
   LogOut,
@@ -15,6 +20,7 @@ import {
   Building2,
   CheckCircle2,
   Trash2,
+  User,
 } from "lucide-react";
 
 import {
@@ -23,7 +29,6 @@ import {
   uploadRequestImage,
   getMediaUrl,
   deleteRequest,
-  allocateRequest,
   matchVolunteers,
   assignVolunteer,
   markFulfilled,
@@ -155,6 +160,7 @@ function RoundedDropdown({ value, options, onChange, placeholder = "" }) {
 }
 
 const NGODashboard = () => {
+  const navigate = useNavigate();
   const { showToast, confirmAction } = useToast();
   const storedNgo = getStoredNgo();
 
@@ -234,6 +240,29 @@ const NGODashboard = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef(null);
   const [allocationResult, setAllocationResult] = useState(null);
+  const [allocationConfirm, setAllocationConfirm] = useState(null);
+  const [swappingIndex, setSwappingIndex] = useState(null);
+  const [swapSearch, setSwapSearch] = useState("");
+  const [swapSearchOpen, setSwapSearchOpen] = useState(false);
+  const [swapSortBy, setSwapSortBy] = useState("");
+  const [swapSortDir, setSwapSortDir] = useState("desc");
+  const [swapSortOpen, setSwapSortOpen] = useState(false);
+  const swapSearchRef = useRef(null);
+  const swapSortRef = useRef(null);
+  const [confirmingAllocation, setConfirmingAllocation] = useState(false);
+
+  useEffect(() => {
+    const close = (e) => {
+      if (swapSearchRef.current && !swapSearchRef.current.contains(e.target)) {
+        setSwapSearchOpen(false);
+      }
+      if (swapSortRef.current && !swapSortRef.current.contains(e.target)) {
+        setSwapSortOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
 
   useEffect(() => {
     const close = (e) => {
@@ -437,38 +466,83 @@ const NGODashboard = () => {
       const candidates = (Array.isArray(matches) ? matches : []).filter(
         (c) =>
           c?.volunteer?.availability &&
-          c?.volunteer?.assigned_request_id == null
+          c?.volunteer?.assigned_request_id == null &&
+          !(Number(c?.volunteer?.active_tasks) > 0)
       );
       if (candidates.length === 0) {
         showToast("No available volunteers remaining for this mission", "info");
         return;
       }
 
-      const topCount = Math.min(
-        Number(mission.volunteers_required) || 1,
-        candidates.length
-      );
-      const previewNames = candidates
-        .slice(0, topCount)
-        .map((c) => `${c.volunteer.name} (Score ${c.score})`)
-        .join(", ");
+      const alreadyAssigned = volunteers.filter(
+        (v) => Number(v.assigned_request_id) === Number(mission.id)
+      ).length;
+      const required = Number(mission.volunteers_required) || 1;
+      const remainingNeeded = Math.max(0, required - alreadyAssigned);
+      if (remainingNeeded === 0) {
+        showToast("This mission is already fully staffed", "info");
+        return;
+      }
 
-      const approved = await confirmAction(
-        `Recommended for "${mission.title}": ${previewNames}. Do you approve allocating these volunteers?`,
-        "Confirm Volunteer Allocation"
-      );
-      if (!approved) return;
-
-      const result = await allocateRequest(mission.id);
-      setAllocationResult({
-        requestTitle: mission.title,
-        message: result.message,
-        volunteers: result.allocated_volunteers || [],
+      const topCount = Math.min(remainingNeeded, candidates.length);
+      setSwappingIndex(null);
+      setAllocationConfirm({
+        mission,
+        selected: candidates.slice(0, topCount),
+        allCandidates: candidates,
+        required,
+        alreadyAssigned,
       });
-      await loadDashboardData();
     } catch (error) {
       showToast(error.message || "Allocation Failed", "error");
     }
+  };
+
+  const handleConfirmAllocation = async () => {
+    if (!allocationConfirm || allocationConfirm.selected.length === 0) return;
+    setConfirmingAllocation(true);
+    try {
+      const allocated = [];
+      for (const item of allocationConfirm.selected) {
+        await assignVolunteer(allocationConfirm.mission.id, item.volunteer.id);
+        allocated.push({
+          id: item.volunteer.id,
+          name: item.volunteer.name,
+          location: [item.volunteer.district, item.volunteer.state]
+            .filter(Boolean)
+            .join(", "),
+          score: item.score,
+          distance_km: item.distance_km,
+          matched_skills: item.matched_skills,
+          reason: item.reason || "Selected by NGO",
+        });
+      }
+      const title = allocationConfirm.mission.title;
+      setAllocationConfirm(null);
+      setSwappingIndex(null);
+      setAllocationResult({
+        requestTitle: title,
+        message: `Allocated ${allocated.length} volunteer${allocated.length === 1 ? "" : "s"} successfully.`,
+        volunteers: allocated,
+      });
+      showToast(`Allocated ${allocated.length} volunteer(s)`, "success");
+      await loadDashboardData();
+    } catch (error) {
+      showToast(error.message || "Allocation Failed", "error");
+    } finally {
+      setConfirmingAllocation(false);
+    }
+  };
+
+  const handleSwapVolunteer = (slotIndex, replacementCandidate) => {
+    setAllocationConfirm((prev) => {
+      if (!prev) return prev;
+      const nextSelected = [...prev.selected];
+      nextSelected[slotIndex] = replacementCandidate;
+      return { ...prev, selected: nextSelected };
+    });
+    setSwappingIndex(null);
+    setSwapSearch("");
   };
 
   const handleMatchPreview = async (mission) => {
@@ -479,9 +553,15 @@ const NGODashboard = () => {
         matchedList.map((item) => item?.volunteer?.id).filter(Boolean)
       );
 
-      // Include all willing/available volunteers even if not top-scored by auto-match
+      // Include only idle/available volunteers not already assigned
       const willingExtras = volunteers
-        .filter((v) => v.availability && !matchedIds.has(v.id))
+        .filter(
+          (v) =>
+            v.availability &&
+            v.assigned_request_id == null &&
+            !(Number(v.active_tasks) > 0) &&
+            !matchedIds.has(v.id)
+        )
         .map((v) => ({
           volunteer: v,
           score: "Willing",
@@ -1810,6 +1890,514 @@ const NGODashboard = () => {
             </Motion.div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* CONFIRM VOLUNTEER ALLOCATION MODAL */}
+      <AnimatePresence>
+        {allocationConfirm && (
+          <div
+            className="fixed inset-0 flex items-center justify-center bg-[#123B36]/40 backdrop-blur-xs p-4 z-[1250]"
+            onClick={() => {
+              if (!confirmingAllocation) {
+                setAllocationConfirm(null);
+                setSwappingIndex(null);
+              }
+            }}
+          >
+            <Motion.div
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#F4F8F6]/95 backdrop-blur-md border border-white/90 rounded-3xl w-full max-w-3xl max-h-[88vh] flex flex-col shadow-[0_24px_64px_rgba(18,59,54,0.28)] overflow-hidden"
+            >
+              {/* Header */}
+              <div className="px-6 py-5 border-b border-[#A9CDB8]/60 flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-xl font-fraunces font-bold text-[#123B36]">
+                    Confirm Volunteer Allocation
+                  </h3>
+                  <p className="text-xs text-[#3E615B] mt-1">
+                    Recommended for{" "}
+                    <span className="font-semibold text-[#123B36]">
+                      &ldquo;{allocationConfirm.mission.title}&rdquo;
+                    </span>{" "}
+                    • {allocationConfirm.selected.length} selected (
+                    {allocationConfirm.alreadyAssigned}/{allocationConfirm.required}{" "}
+                    already allocated)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllocationConfirm(null);
+                    setSwappingIndex(null);
+                  }}
+                  aria-label="Close confirmation"
+                  className="p-2 rounded-full bg-white/80 hover:bg-white border border-[#A9CDB8] text-[#123B36] transition cursor-pointer shrink-0"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Volunteer Cards */}
+              <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {allocationConfirm.selected.map((item, idx) => {
+                  const v = item.volunteer;
+                  const skills = (v.skills || "")
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  const selectedIds = new Set(
+                    allocationConfirm.selected.map((s) => s.volunteer.id)
+                  );
+                  const alternatives = allocationConfirm.allCandidates.filter(
+                    (c) => !selectedIds.has(c.volunteer.id)
+                  );
+
+                  return (
+                    <div
+                      key={`${idx}-${v.id}`}
+                      className="bg-white/80 border border-[#A9CDB8]/80 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-[0_6px_18px_rgba(18,59,54,0.06)]"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-bold text-[#123B36] truncate">
+                              {v.name}
+                            </h4>
+                            <p className="text-[11px] text-[#3E615B] flex items-center gap-1 mt-0.5 truncate">
+                              <MapPin size={11} className="text-[#3E8E7E] shrink-0" />
+                              <span className="truncate">
+                                {[v.district, v.state].filter(Boolean).join(", ") ||
+                                  "Location TBD"}
+                              </span>
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#3E8E7E]/15 border border-[#A9CDB8] text-[#123B36]">
+                            Score {item.score}
+                          </span>
+                        </div>
+
+                        {skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {skills.slice(0, 3).map((skill, sIdx) => (
+                              <span
+                                key={sIdx}
+                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#123B36]"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                            {skills.length > 3 && (
+                              <span className="text-[10px] px-1.5 py-0.5 text-[#3E615B]">
+                                +{skills.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-[11px] text-[#123B36] bg-[#E4EEEA]/70 border border-[#A9CDB8]/50 rounded-xl px-2.5 py-1.5 leading-snug">
+                          <span className="font-bold text-[#3E615B]">Why: </span>
+                          {item.reason || "Strong availability and mission fit"}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#A9CDB8]/40 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/volunteer-profile/${v.id}`, {
+                              state: { fromNgo: true },
+                            })
+                          }
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#E4EEEA] border border-[#A9CDB8] text-[11px] font-semibold text-[#123B36] transition cursor-pointer"
+                        >
+                          <User size={12} />
+                          View Profile
+                        </button>
+                        <button
+                          type="button"
+                          disabled={alternatives.length === 0}
+                          onClick={() => {
+                            setSwapSearch("");
+                            setSwappingIndex(idx);
+                          }}
+                          title={
+                            alternatives.length === 0
+                              ? "No other available volunteers to swap in"
+                              : "Swap with another volunteer"
+                          }
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#123B36]/10 hover:bg-[#123B36]/20 disabled:opacity-40 disabled:cursor-not-allowed border border-[#A9CDB8] text-[11px] font-semibold text-[#123B36] transition cursor-pointer"
+                        >
+                          <ArrowLeftRight size={12} />
+                          Change
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-[#A9CDB8]/60 bg-white/60 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={confirmingAllocation}
+                  onClick={() => {
+                    setAllocationConfirm(null);
+                    setSwappingIndex(null);
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-white hover:bg-[#E4EEEA] border border-[#A9CDB8] text-sm font-semibold text-[#123B36] transition cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={confirmingAllocation}
+                  onClick={handleConfirmAllocation}
+                  className="px-5 py-2.5 rounded-full bg-[#123B36] hover:bg-[#1B4332] text-sm font-semibold text-white transition cursor-pointer disabled:opacity-50 shadow-sm"
+                >
+                  {confirmingAllocation
+                    ? "Allocating..."
+                    : `Confirm Allocation (${allocationConfirm.selected.length})`}
+                </button>
+              </div>
+            </Motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* REPLACE VOLUNTEER POPUP MODAL */}
+      <AnimatePresence>
+        {allocationConfirm && swappingIndex !== null && (() => {
+          const currentSlot = allocationConfirm.selected[swappingIndex];
+          const selectedIds = new Set(
+            allocationConfirm.selected.map((s) => s.volunteer.id)
+          );
+          const q = swapSearch.trim().toLowerCase();
+          const pool = allocationConfirm.allCandidates.filter(
+            (c) => !selectedIds.has(c.volunteer.id)
+          );
+
+          const available = pool.filter((c) => {
+            if (!q) return true;
+            const v = c.volunteer;
+            const fields = [v.name, v.district, v.state, v.skills];
+            return fields.some(
+              (f) => f && (f.toLowerCase().includes(q) || fuzzyIncludes(f, q))
+            );
+          });
+
+          available.sort((a, b) => {
+            let cmp = 0;
+            if (swapSortBy === "distance") {
+              const da = a.distance_km != null ? Number(a.distance_km) : Infinity;
+              const db = b.distance_km != null ? Number(b.distance_km) : Infinity;
+              cmp = da - db;
+            } else if (swapSortBy === "skills") {
+              cmp = (Number(a.matched_skills) || 0) - (Number(b.matched_skills) || 0);
+            } else if (swapSortBy === "name") {
+              cmp = (a.volunteer.name || "").localeCompare(b.volunteer.name || "");
+            } else {
+              cmp = (Number(a.score) || 0) - (Number(b.score) || 0);
+            }
+            return swapSortDir === "desc" ? -cmp : cmp;
+          });
+
+          const swapSuggestions = (() => {
+            if (!q) return [];
+            const seen = new Set();
+            const items = [];
+            const pushItem = (label, type) => {
+              const cleaned = (label || "").trim();
+              if (!cleaned) return;
+              const key = `${type}:${cleaned.toLowerCase()}`;
+              if (seen.has(key)) return;
+              const s = fuzzyScore(cleaned, q);
+              if (s === null) return;
+              seen.add(key);
+              items.push({ label: cleaned, type, score: s });
+            };
+            pool.forEach((c) => {
+              const v = c.volunteer;
+              pushItem(v.name, "Name");
+              pushItem(v.district, "City");
+              pushItem(v.state, "State");
+              (v.skills || "")
+                .split(",")
+                .forEach((sk) => pushItem(sk, "Skill"));
+            });
+            items.sort((a, b) => a.score - b.score || a.label.localeCompare(b.label));
+            return items.slice(0, 7);
+          })();
+
+          return (
+            <div
+              className="fixed inset-0 flex items-center justify-center bg-[#123B36]/50 backdrop-blur-xs p-4 z-[1300]"
+              onClick={() => {
+                setSwappingIndex(null);
+                setSwapSearch("");
+              }}
+            >
+              <Motion.div
+                initial={{ scale: 0.96, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.96, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#F4F8F6]/98 backdrop-blur-md border border-white/90 rounded-3xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-[0_28px_72px_rgba(18,59,54,0.34)] overflow-hidden"
+              >
+                <div className="px-6 py-4 border-b border-[#A9CDB8]/60 flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-fraunces font-bold text-[#123B36]">
+                      Select Replacement Volunteer
+                    </h3>
+                    <p className="text-xs text-[#3E615B] mt-0.5">
+                      Replacing{" "}
+                      <span className="font-semibold text-[#123B36]">
+                        {currentSlot?.volunteer?.name}
+                      </span>{" "}
+                      • {available.length} available
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwappingIndex(null);
+                      setSwapSearch("");
+                    }}
+                    aria-label="Close replacement picker"
+                    className="p-2 rounded-full bg-white/80 hover:bg-white border border-[#A9CDB8] text-[#123B36] transition cursor-pointer shrink-0"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <div className="px-6 pt-4 pb-2 flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]" ref={swapSearchRef}>
+                    <Search
+                      size={14}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#3E615B] z-10"
+                    />
+                    <input
+                      type="text"
+                      value={swapSearch}
+                      onFocus={() => setSwapSearchOpen(true)}
+                      onChange={(e) => {
+                        setSwapSearch(e.target.value);
+                        setSwapSearchOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setSwapSearchOpen(false);
+                      }}
+                      placeholder="Search by name, city, or skill..."
+                      className="w-full pl-9 pr-4 py-2 rounded-full bg-white border border-[#A9CDB8] text-xs text-[#123B36] placeholder-[#3E615B]/70 focus:outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition"
+                    />
+                    {swapSearchOpen && swapSuggestions.length > 0 && (
+                      <ul className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.18)] overflow-y-auto max-h-56 py-1">
+                        {swapSuggestions.map((s) => (
+                          <li key={`${s.type}:${s.label}`}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSwapSearch(s.label);
+                                setSwapSearchOpen(false);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs text-[#123B36] hover:bg-[#E4EEEA]/80 flex items-center justify-between gap-2 transition cursor-pointer"
+                            >
+                              <span className="truncate">{s.label}</span>
+                              <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#3E615B]">
+                                {s.type}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="relative" ref={swapSortRef}>
+                      <button
+                        type="button"
+                        onClick={() => setSwapSortOpen((o) => !o)}
+                        className="w-[152px] px-4 py-2 rounded-full bg-white border border-[#A9CDB8] text-xs font-medium text-[#123B36] flex items-center justify-between gap-2.5 outline-none focus:border-[#3E8E7E] focus:ring-2 focus:ring-[#3E8E7E]/20 transition cursor-pointer"
+                      >
+                        <span className="truncate">
+                          {swapSortBy === "score"
+                            ? "Score"
+                            : swapSortBy === "distance"
+                            ? "Distance"
+                            : swapSortBy === "skills"
+                            ? "Skill Match"
+                            : swapSortBy === "name"
+                            ? "Name"
+                            : "Sort by"}
+                        </span>
+                        <span
+                          className={`text-[9px] transition-transform shrink-0 ${
+                            swapSortOpen ? "rotate-180" : ""
+                          }`}
+                        >
+                          ▼
+                        </span>
+                      </button>
+
+                      {swapSortOpen && (
+                        <ul className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white/95 backdrop-blur-md border border-[#A9CDB8] rounded-2xl shadow-[0_14px_32px_rgba(18,59,54,0.18)] overflow-hidden py-1">
+                          {[
+                            { value: "score", label: "Score", defaultDir: "desc" },
+                            { value: "distance", label: "Distance", defaultDir: "asc" },
+                            { value: "skills", label: "Skill Match", defaultDir: "desc" },
+                            { value: "name", label: "Name", defaultDir: "asc" },
+                          ].map((opt) => {
+                            const isSelected = swapSortBy === opt.value;
+                            return (
+                              <li key={opt.value}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSelected) {
+                                      setSwapSortDir((d) =>
+                                        d === "asc" ? "desc" : "asc"
+                                      );
+                                    } else {
+                                      setSwapSortBy(opt.value);
+                                      setSwapSortDir(opt.defaultDir);
+                                    }
+                                  }}
+                                  className={`w-full px-3.5 py-2 text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                                    isSelected
+                                      ? "bg-[#E4EEEA] text-[#123B36] font-semibold"
+                                      : "text-[#3E615B] hover:bg-[#E4EEEA]/60"
+                                  }`}
+                                >
+                                  <span className="whitespace-nowrap">{opt.label}</span>
+                                  {isSelected && (
+                                    <span className="shrink-0 text-[#123B36]">
+                                      {swapSortDir === "desc" ? (
+                                        <ArrowUpWideNarrow size={14} />
+                                      ) : (
+                                        <ArrowDownNarrowWide size={14} />
+                                      )}
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSwapSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+                      title={
+                        swapSortDir === "asc"
+                          ? "Order: Top to Bottom (click to reverse)"
+                          : "Order: Bottom to Top (click to reverse)"
+                      }
+                      className="p-2 rounded-full bg-white hover:bg-[#E4EEEA] border border-[#A9CDB8] text-[#123B36] transition cursor-pointer shrink-0"
+                    >
+                      {swapSortDir === "asc" ? (
+                        <ArrowDownNarrowWide size={14} />
+                      ) : (
+                        <ArrowUpWideNarrow size={14} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-6 pt-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {available.length === 0 ? (
+                    <p className="sm:col-span-2 text-xs text-[#3E615B] text-center py-6">
+                      No other available volunteers match your search.
+                    </p>
+                  ) : (
+                    available.map((alt) => {
+                      const v = alt.volunteer;
+                      const altSkills = (v.skills || "")
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      return (
+                        <div
+                          key={v.id}
+                          className="bg-white border border-[#A9CDB8]/80 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 shadow-sm"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h4 className="text-sm font-bold text-[#123B36] truncate">
+                                  {v.name}
+                                </h4>
+                                <p className="text-[11px] text-[#3E615B] flex items-center gap-1 truncate">
+                                  <MapPin size={11} className="text-[#3E8E7E] shrink-0" />
+                                  <span className="truncate">
+                                    {[v.district, v.state]
+                                      .filter(Boolean)
+                                      .join(", ") || "TBD"}
+                                  </span>
+                                </p>
+                              </div>
+                              <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#3E8E7E]/15 border border-[#A9CDB8] text-[#123B36]">
+                                Score {alt.score}
+                              </span>
+                            </div>
+
+                            {altSkills.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {altSkills.slice(0, 3).map((sk, idx2) => (
+                                  <span
+                                    key={idx2}
+                                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E4EEEA] border border-[#A9CDB8]/70 text-[#123B36]"
+                                  >
+                                    {sk}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {alt.reason && (
+                              <p className="text-[10px] text-[#3E615B] leading-snug">
+                                <span className="font-bold text-[#123B36]">Why: </span>
+                                {alt.reason}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-2 border-t border-[#A9CDB8]/40">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/volunteer-profile/${v.id}`, {
+                                  state: { fromNgo: true },
+                                })
+                              }
+                              className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-[#E4EEEA] border border-[#A9CDB8] text-[11px] font-semibold text-[#123B36] transition cursor-pointer"
+                            >
+                              <User size={11} />
+                              View Profile
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSwapVolunteer(swappingIndex, alt)
+                              }
+                              className="flex-1 px-2.5 py-1.5 rounded-full bg-[#123B36] hover:bg-[#3E8E7E] text-[11px] font-semibold text-white transition cursor-pointer"
+                            >
+                              Select
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </Motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
       {/* ALLOCATION RESULT MODAL */}

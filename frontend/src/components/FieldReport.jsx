@@ -16,7 +16,6 @@ const FieldReport = () => {
   const [selectedRequestId, setSelectedRequestId] = useState("");
   const [beneficiaries, setBeneficiaries] = useState("");
   const [notes, setNotes] = useState("");
-  const [markCompleted, setMarkCompleted] = useState(true);
   const [verification, setVerification] = useState({
     verified: false,
     proof_label: "",
@@ -74,7 +73,7 @@ const FieldReport = () => {
         proof_image_url: verification.proof_image_url || null,
         latitude: verification.latitude,
         longitude: verification.longitude,
-        mark_completed: markCompleted && Boolean(selectedRequestId),
+        mark_completed: false,
       });
 
       setSubmitted(true);
@@ -190,18 +189,6 @@ const FieldReport = () => {
                     : "the selected mission"
                 }
               />
-
-              {selectedRequestId && (
-                <label className="flex items-center gap-2 text-xs text-[#5C6360]">
-                  <input
-                    type="checkbox"
-                    checked={markCompleted}
-                    onChange={(e) => setMarkCompleted(e.target.checked)}
-                    className="rounded"
-                  />
-                  Mark selected mission as fulfilled & release assigned volunteers
-                </label>
-              )}
 
               <button
                 type="submit"

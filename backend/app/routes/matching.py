@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.services.allocation_service import MAX_TASKS
+from app.services.allocation_service import (
+    get_assigned_volunteer_ids_for_request,
+)
 from app.services.matching import match_volunteers
 from app.models.requests import Requests
 from app.models.volunteers import Volunteers
@@ -21,13 +23,16 @@ def match(
     if not request:
         raise HTTPException(status_code=404, detail="Request not found")
 
+    already_assigned_ids = get_assigned_volunteer_ids_for_request(request_id, db)
+
     volunteers = (
         db.query(Volunteers)
         .filter(
             Volunteers.availability == True,
             Volunteers.assigned_request_id == None,
-            (Volunteers.active_tasks == None) | (Volunteers.active_tasks < MAX_TASKS),
+            (Volunteers.active_tasks == None) | (Volunteers.active_tasks == 0),
         )
         .all()
     )
-    return match_volunteers(request, volunteers)
+    eligible = [v for v in volunteers if v.id not in already_assigned_ids]
+    return match_volunteers(request, eligible)
