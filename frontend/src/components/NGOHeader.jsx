@@ -83,6 +83,7 @@ function NGOHeader({ onLaunchMission }) {
   const isMap = location.pathname === "/impact-map";
   const isVolunteers = location.pathname === "/volunteers";
   const isActionProof = location.pathname === "/action-proof";
+  const isVolunteerRequests = location.pathname === "/ngo-volunteer-requests";
 
   const navLinkClass = (active) =>
     `px-2.5 py-0.5 transition cursor-pointer ${
@@ -335,6 +336,14 @@ function NGOHeader({ onLaunchMission }) {
             className={navLinkClass(isAllMissions)}
           >
             All Missions
+          </button>
+          <span className="text-[#A9CDB8] select-none px-0.5">|</span>
+          <button
+            type="button"
+            onClick={() => navigate("/ngo-volunteer-requests")}
+            className={navLinkClass(isVolunteerRequests)}
+          >
+            Volunteer Requests
           </button>
         </nav>
       </div>

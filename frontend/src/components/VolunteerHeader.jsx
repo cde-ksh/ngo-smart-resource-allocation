@@ -127,6 +127,7 @@ function VolunteerHeader({
   const isImpactMap = location.pathname === "/impact-map";
   const isAllMissions = location.pathname === "/volunteer-missions";
   const isNgos = location.pathname === "/volunteer-ngos";
+  const isRequests = location.pathname === "/volunteer-requests";
 
   const navLinkClass = (active) =>
     `px-2.5 py-0.5 transition cursor-pointer ${
@@ -383,6 +384,14 @@ function VolunteerHeader({
             className={navLinkClass(isNgos)}
           >
             NGOs
+          </button>
+          <span className="text-[#A9CDB8] select-none px-0.5">|</span>
+          <button
+            type="button"
+            onClick={() => navigate("/volunteer-requests")}
+            className={navLinkClass(isRequests)}
+          >
+            Requests
           </button>
         </nav>
       </div>

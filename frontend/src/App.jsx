@@ -18,6 +18,8 @@ const FieldReport = lazy(() => import("./components/FieldReport"));
 const ActionProofGallery = lazy(() => import("./components/ActionProofGallery"));
 const AllMissions = lazy(() => import("./components/AllMissions"));
 const VolunteerNgos = lazy(() => import("./components/VolunteerNgos"));
+const VolunteerRequests = lazy(() => import("./components/VolunteerRequests"));
+const NgoVolunteerRequests = lazy(() => import("./components/NgoVolunteerRequests"));
 const Volunteer = lazy(() => import("./components/Volunteer"));
 const VolunteerForm = lazy(() => import("./components/VolunteerForm"));
 const AboutPage = lazy(() =>
@@ -217,6 +219,24 @@ function App() {
           element={
             <PrivateRoute role="volunteer">
               <VolunteerNgos />
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/volunteer-requests"
+          element={
+            <PrivateRoute role="volunteer">
+              <VolunteerRequests />
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/ngo-volunteer-requests"
+          element={
+            <PrivateRoute role="ngo">
+              <NgoVolunteerRequests />
             </PrivateRoute>
           }
         />

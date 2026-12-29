@@ -24,6 +24,7 @@ from app.models import ngos as ngos_model  # noqa: F401
 from app.models import field_reports as field_reports_model  # noqa: F401
 from app.models import resources as resources_model  # noqa: F401
 from app.models import assignments as assignments_model  # noqa: F401
+from app.models import volunteer_requests as volunteer_requests_model  # noqa: F401
 
 from app.routes import (
     auth,
@@ -36,6 +37,7 @@ from app.routes import (
     ngos,
     field_reports,
     resources,
+    volunteer_requests,
 )
 
 # =====================================
@@ -94,6 +96,27 @@ def _ensure_resource_columns():
                 fr_cols = {col["name"] for col in inspector.get_columns("field_reports")}
                 if "proof_image_url" not in fr_cols:
                     conn.execute(text("ALTER TABLE field_reports ADD COLUMN proof_image_url VARCHAR(500) NULL"))
+            if "volunteer_requests" in table_names:
+                vr_cols = {col["name"] for col in inspector.get_columns("volunteer_requests")}
+                for col_name, col_def in [
+                    ("latitude", "FLOAT NULL"),
+                    ("longitude", "FLOAT NULL"),
+                    ("media_urls", "TEXT NULL"),
+                    ("voice_audio_url", "VARCHAR(500) NULL"),
+                    ("voice_transcript", "TEXT NULL"),
+                ]:
+                    if col_name not in vr_cols:
+                        conn.execute(text(f"ALTER TABLE volunteer_requests ADD COLUMN {col_name} {col_def}"))
+                # Make urgency & volunteers_needed nullable so volunteers can omit them
+                try:
+                    conn.execute(text(
+                        "ALTER TABLE volunteer_requests MODIFY COLUMN urgency ENUM('low','medium','high','critical') NULL"
+                    ))
+                    conn.execute(text(
+                        "ALTER TABLE volunteer_requests MODIFY COLUMN volunteers_needed INT NULL"
+                    ))
+                except Exception:
+                    pass
     except Exception as exc:
         print(f"[schema] Warning ensuring resource columns: {exc}")
 
@@ -220,3 +243,4 @@ app.include_router(fulfillment.router)
 app.include_router(ngos.router)
 app.include_router(field_reports.router)
 app.include_router(resources.router)
+app.include_router(volunteer_requests.router)

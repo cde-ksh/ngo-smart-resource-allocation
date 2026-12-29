@@ -450,3 +450,75 @@ export const createFieldReport = async (payload) =>
     },
     "Failed to submit field report"
   );
+
+/*
+====================================
+VOLUNTEER REQUEST APIs
+(Mission proposals & requirement requests)
+====================================
+*/
+
+export const getVolunteerRequests = async (statusFilter = null) => {
+  const qs = statusFilter ? `?status_filter=${encodeURIComponent(statusFilter)}` : "";
+  return requestJson(`/volunteer-requests/${qs}`, {}, "Failed to fetch volunteer requests");
+};
+
+export const createVolunteerRequest = async (payload) =>
+  requestJson(
+    "/volunteer-requests/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "Failed to submit request"
+  );
+
+export const deleteVolunteerRequest = async (id) =>
+  requestJson(
+    `/volunteer-requests/${id}`,
+    { method: "DELETE" },
+    "Failed to withdraw request"
+  );
+
+export const reviewVolunteerRequest = async (id, payload) =>
+  requestJson(
+    `/volunteer-requests/${id}/review`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "Failed to review volunteer request"
+  );
+
+export const uploadVolunteerRequestMedia = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  return requestJson(
+    "/volunteer-requests/upload-media",
+    {
+      method: "POST",
+      body: formData,
+    },
+    "Failed to upload media file"
+  );
+};
+
+export const uploadVolunteerRequestAudio = async (
+  fileOrBlob,
+  filename = "voice.webm",
+  language = "en-IN"
+) => {
+  const formData = new FormData();
+  formData.append("file", fileOrBlob, filename);
+  formData.append("language", language);
+  return requestJson(
+    "/volunteer-requests/upload-audio",
+    {
+      method: "POST",
+      body: formData,
+    },
+    "Failed to upload voice recording"
+  );
+};
