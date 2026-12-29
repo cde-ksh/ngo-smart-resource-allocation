@@ -29,6 +29,7 @@ import {
   uploadRequestImage,
   getMediaUrl,
   deleteRequest,
+  allocateRequest,
   matchVolunteers,
   assignVolunteer,
   markFulfilled,
@@ -505,27 +506,23 @@ const NGODashboard = () => {
     if (!allocationConfirm || allocationConfirm.selected.length === 0) return;
     setConfirmingAllocation(true);
     try {
-      const allocated = [];
-      for (const item of allocationConfirm.selected) {
-        await assignVolunteer(allocationConfirm.mission.id, item.volunteer.id);
-        allocated.push({
-          id: item.volunteer.id,
-          name: item.volunteer.name,
-          location: [item.volunteer.district, item.volunteer.state]
-            .filter(Boolean)
-            .join(", "),
-          score: item.score,
-          distance_km: item.distance_km,
-          matched_skills: item.matched_skills,
-          reason: item.reason || "Selected by NGO",
-        });
-      }
+      const volunteerIds = allocationConfirm.selected.map(
+        (item) => item.volunteer.id
+      );
+      const result = await allocateRequest(
+        allocationConfirm.mission.id,
+        volunteerIds
+      );
+      const allocated = result?.allocated_volunteers || [];
       const title = allocationConfirm.mission.title;
       setAllocationConfirm(null);
       setSwappingIndex(null);
+      setSwapSearch("");
       setAllocationResult({
         requestTitle: title,
-        message: `Allocated ${allocated.length} volunteer${allocated.length === 1 ? "" : "s"} successfully.`,
+        message:
+          result?.message ||
+          `Allocated ${allocated.length} volunteer${allocated.length === 1 ? "" : "s"} successfully.`,
         volunteers: allocated,
       });
       showToast(`Allocated ${allocated.length} volunteer(s)`, "success");

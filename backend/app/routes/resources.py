@@ -151,7 +151,10 @@ def _score_request_for_resource(
 
 
 @router.get("/")
-def list_resources(db: Session = Depends(get_db)):
+def list_resources(
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo", "volunteer")),
+):
     return db.query(Resources).order_by(Resources.id.desc()).all()
 
 
@@ -159,9 +162,11 @@ def list_resources(db: Session = Depends(get_db)):
 def create_resource(
     payload: ResourceCreate,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
-    item = Resources(**payload.model_dump())
+    data = payload.model_dump()
+    data["ngo_id"] = user.get("sub")
+    item = Resources(**data)
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -174,7 +179,7 @@ def update_resource(
     resource_id: int,
     payload: ResourceUpdate,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     item = (
         db.query(Resources)
@@ -184,6 +189,11 @@ def update_resource(
     )
     if not item:
         raise HTTPException(status_code=404, detail="Resource not found")
+    if item.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify supplies owned by your NGO",
+        )
 
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(item, k, v)
@@ -197,7 +207,7 @@ def update_resource(
 def delete_resource(
     resource_id: int,
     db: Session = Depends(get_db),
-    _user: dict = Depends(require_role("ngo")),
+    user: dict = Depends(require_role("ngo")),
 ):
     item = (
         db.query(Resources)
@@ -207,6 +217,11 @@ def delete_resource(
     )
     if not item:
         raise HTTPException(status_code=404, detail="Resource not found")
+    if item.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete supplies owned by your NGO",
+        )
     db.query(ResourceAllocations).filter(
         ResourceAllocations.resource_id == resource_id
     ).delete(synchronize_session=False)
@@ -233,11 +248,17 @@ def allocate_resource_to_request(
     if not item:
         raise HTTPException(status_code=404, detail="Resource not found")
 
+    if item.ngo_id != user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only allocate supplies owned by your NGO",
+        )
+
     req = db.query(Requests).filter(Requests.id == request_id).first()
     if not req:
         raise HTTPException(status_code=404, detail="Request not found")
 
-    if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+    if req.ngo_id != user.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only allocate supplies to requests created by your NGO",
@@ -338,7 +359,11 @@ def get_resource_recommendations(
 
 
 @router.get("/needs/{request_id}")
-def get_request_supply_needs(request_id: int, db: Session = Depends(get_db)):
+def get_request_supply_needs(
+    request_id: int,
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo", "volunteer")),
+):
     return (
         db.query(RequestSupplyNeeds)
         .filter(RequestSupplyNeeds.request_id == request_id)
@@ -356,7 +381,7 @@ def add_request_supply_need(
     req = db.query(Requests).filter(Requests.id == request_id).first()
     if not req:
         raise HTTPException(status_code=404, detail="Request not found")
-    if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+    if req.ngo_id != user.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only update supply needs for requests created by your NGO",
@@ -392,5 +417,8 @@ def add_request_supply_need(
 
 
 @router.get("/allocations")
-def list_resource_allocations(db: Session = Depends(get_db)):
+def list_resource_allocations(
+    db: Session = Depends(get_db),
+    _user: dict = Depends(require_role("ngo", "volunteer")),
+):
     return db.query(ResourceAllocations).order_by(ResourceAllocations.id.desc()).all()

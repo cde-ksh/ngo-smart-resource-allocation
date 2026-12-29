@@ -1,6 +1,7 @@
 import os
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -9,9 +10,19 @@ from app.models.requests import Requests
 from app.models.volunteers import Volunteers
 from app.schemas.field_reports import FieldReportCreate
 from app.services.fulfillment import mark_fulfilled
-from app.utils.auth import require_role
+from app.utils.auth import require_role, verify_access_token
 from app.utils.events import broadcast_event
 from app.utils.uploads import save_validated_image
+
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+def _get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
+) -> dict | None:
+    if not credentials or not credentials.credentials:
+        return None
+    return verify_access_token(credentials.credentials)
 
 router = APIRouter(
     prefix="/field-reports",
@@ -55,7 +66,7 @@ def create_field_report(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the owning NGO can mark a mission as fulfilled and release volunteers",
             )
-        if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+        if req.ngo_id != user.get("sub"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only fulfill requests created by your NGO",
@@ -90,7 +101,11 @@ def create_field_report(
 
 
 @router.get("/")
-def list_field_reports(db: Session = Depends(get_db)):
+def list_field_reports(
+    db: Session = Depends(get_db),
+    user: dict | None = Depends(_get_optional_user),
+):
+    is_authenticated = user is not None
     reports = (
         db.query(FieldReports)
         .options(joinedload(FieldReports.request))
@@ -103,14 +118,14 @@ def list_field_reports(db: Session = Depends(get_db)):
             "id": report.id,
             "request_id": report.request_id,
             "request_title": report.request.title if report.request else None,
-            "volunteer_id": report.volunteer_id,
+            "volunteer_id": report.volunteer_id if is_authenticated else None,
             "beneficiaries_helped": report.beneficiaries_helped,
             "notes": report.notes,
             "proof_verified": report.proof_verified,
             "proof_label": report.proof_label,
             "proof_image_url": report.proof_image_url,
-            "latitude": report.latitude,
-            "longitude": report.longitude,
+            "latitude": report.latitude if is_authenticated else None,
+            "longitude": report.longitude if is_authenticated else None,
             "submitted_at": report.submitted_at,
         })
     return results

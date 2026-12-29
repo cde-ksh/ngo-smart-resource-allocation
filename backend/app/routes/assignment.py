@@ -25,7 +25,7 @@ def assign(
         req = db.query(Requests).filter(Requests.id == request_id).first()
         if not req:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-        if req.ngo_id is not None and req.ngo_id != user.get("sub"):
+        if req.ngo_id != user.get("sub"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only assign volunteers to requests created by your NGO",

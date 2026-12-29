@@ -133,7 +133,7 @@ def delete_request(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"request with id {id} is not found"
         )
-    if request.ngo_id is not None and request.ngo_id != user.get("sub"):
+    if request.ngo_id != user.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only modify requests created by your NGO",
@@ -201,7 +201,7 @@ def update_request(
             status_code=404,
             detail="Request not found"
         )
-    if request.ngo_id is not None and request.ngo_id != user.get("sub"):
+    if request.ngo_id != user.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only modify requests created by your NGO",

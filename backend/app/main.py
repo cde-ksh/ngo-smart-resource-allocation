@@ -163,9 +163,11 @@ _rate_lock = threading.Lock()
 
 @app.middleware("http")
 async def auth_rate_limit_middleware(request: Request, call_next):
-    if request.method == "POST" and request.url.path in _RATE_LIMITED_PATHS:
+    raw_path = request.url.path
+    norm_path = raw_path[4:] if raw_path.startswith("/api/") else raw_path
+    if request.method == "POST" and norm_path in _RATE_LIMITED_PATHS:
         client_ip = request.client.host if request.client else "unknown"
-        key = f"{client_ip}:{request.url.path}"
+        key = f"{client_ip}:{norm_path}"
         now = time.monotonic()
         with _rate_lock:
             bucket = _rate_buckets[key]

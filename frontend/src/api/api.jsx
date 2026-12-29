@@ -276,10 +276,16 @@ SMART ALLOCATION / MATCH / ASSIGN
 ====================================
 */
 
-export const allocateRequest = async (requestId) =>
+export const allocateRequest = async (requestId, volunteerIds = null) =>
   requestJson(
     `/allocation/${requestId}`,
-    { method: "POST" },
+    volunteerIds
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ volunteer_ids: volunteerIds }),
+        }
+      : { method: "POST" },
     "Smart allocation failed"
   );
 
